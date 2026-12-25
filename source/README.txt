@@ -1,0 +1,1 @@
+Dependances : ysfx 8077347ccf4115567aed81400281dca57acbb0cc + ysfx.patch ; vst3sdk 3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96. Compilation : MinGW-w64 13 (posix), voir CMakeLists.txt et adapter les chemins S et Y. jsfx/ contient la source commune ; gen.py en tire le script du VST.

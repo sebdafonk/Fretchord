@@ -1,0 +1,56 @@
+diff --git a/sources/ysfx.cpp b/sources/ysfx.cpp
+index 3249355..20c7245 100644
+--- a/sources/ysfx.cpp
++++ b/sources/ysfx.cpp
+@@ -194,6 +194,8 @@ ysfx_config_t *ysfx_get_config(ysfx_t *fx)
+     return fx->config.get();
+ }
+ 
++const char *ysfx_embedded_source = nullptr;
++
+ bool ysfx_load_file(ysfx_t *fx, const char *filepath, uint32_t loadopts)
+ {
+     ysfx_unload(fx);
+@@ -211,13 +213,16 @@ bool ysfx_load_file(ysfx_t *fx, const char *filepath, uint32_t loadopts)
+     {
+         ysfx_source_unit_u main{new ysfx_source_unit_t};
+ 
+-        ysfx::FILE_u stream{ysfx::fopen_utf8(filepath, "rb")};
+-        if (!stream || !ysfx::get_stream_file_uid(stream.get(), main_uid)) {
++        const bool embedded = ysfx_embedded_source && !strcmp(filepath, "embedded");
++        ysfx::FILE_u stream{embedded ? nullptr : ysfx::fopen_utf8(filepath, "rb")};
++        if (!embedded && (!stream || !ysfx::get_stream_file_uid(stream.get(), main_uid))) {
+             ysfx_logf(*fx->config, ysfx_log_error, "%s: cannot open file for reading", ysfx::path_file_name(filepath).c_str());
+             return false;
+         }
+ 
+-        ysfx::stdio_text_reader reader(stream.get());
++        ysfx::stdio_text_reader file_reader(stream.get());
++        ysfx::string_text_reader mem_reader(ysfx_embedded_source);
++        ysfx::text_reader &reader = embedded ? static_cast<ysfx::text_reader &>(mem_reader) : file_reader;
+ 
+         ysfx_parse_error error;
+         if (!ysfx_parse_toplevel(reader, main->toplevel, &error)) {
+diff --git a/sources/ysfx_api_reaper.cpp b/sources/ysfx_api_reaper.cpp
+index 2fdcb72..c9de0c6 100644
+--- a/sources/ysfx_api_reaper.cpp
++++ b/sources/ysfx_api_reaper.cpp
+@@ -366,15 +366,16 @@ static EEL_F NSEEL_CGEN_CALL ysfx_api_midirecv_buf(void *opaque, EEL_F *offset_,
+     uint32_t bus = ysfx_current_midi_bus(fx);
+ 
+     ysfx_midi_event_t event;
+-    bool have_event = ysfx_midi_get_next_from_bus(fx->midi.in.get(), bus, &event);
++    bool have_event = ysfx_midi_get_next(fx->midi.in.get(), &event);
+     // pass through the events larger than the buffer
+     while (have_event && event.size > (uint32_t)recvlen) {
+         ysfx_midi_push(fx->midi.out.get(), &event);
+-        have_event = ysfx_midi_get_next_from_bus(fx->midi.in.get(), bus, &event);
++        have_event = ysfx_midi_get_next(fx->midi.in.get(), &event);
+     }
+     if (!have_event)
+         return 0;
+ 
++    if (*fx->var.ext_midi_bus) *fx->var.midi_bus = event.bus;
+     *offset_ = (EEL_F)event.offset;
+ 
+     ysfx_eel_ram_writer writer{vm, buf};

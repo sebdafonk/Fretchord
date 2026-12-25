@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FretChord by DAFONK</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Play guitar chords in two moves. MIDI in, guitar voicings out. VST3 for Windows and JSFX for Reaper.">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Barlow+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="wrap top">
+  <img src="icon.png" alt="DAFONK" width="44" height="44">
+  <span class="brand">FretChord</span>
+  <nav><a href="#install">Install</a><a href="#manuals">Manuals</a></nav>
+</header>
+
+<main>
+<section class="wrap hero">
+  <h1>Hold the root.<br>Hit the chord.</h1>
+  <p>FretChord turns two pads into a full guitar voicing, strummed string by string, and sends it as MIDI to the instrument you like.</p>
+  <div class="get">
+    <a class="btn main" href="downloads/FretChord-VST3-Windows.zip" download>Download VST3<small>Windows 64-bit, 0.8 MB</small></a>
+    <a class="btn" href="downloads/FretChord-JSFX.zip" download>Download JSFX<small>for Reaper</small></a>
+  </div>
+  <img class="shot" src="images/play.webp" width="1600" height="1030" alt="FretChord window: a fretboard of 36 pads with A and m7 selected, and the Am7 diagram on the right">
+</section>
+
+<section class="dark"><div class="wrap">
+  <h2>A fretboard made of pads</h2>
+  <div class="cols">
+    <div><h3>Real guitar shapes</h3><p>24 chord types on 12 roots, each with two to four positions on the neck. Pick one and FretChord remembers it.</p></div>
+    <div><h3>Strum and feel</h3><p>Down, up or alternate strums, adjustable delay between strings, accents, tenuto and staccato.</p></div>
+    <div><h3>Your own chords</h3><p>Build voicings note by note in the Edit view and keep four for every root.</p></div>
+  </div>
+</div></section>
+
+<section class="wrap pair">
+  <div><h2>Learns your controller</h2>
+  <p>Ready-made layouts for the Akai Fire, a MIDI keyboard or 8×8 pads. For anything else, turn on MIDI Learn, click a pad or slider, then play it on your controller.</p>
+  <p>On the Akai Fire, FretChord can also light the pads and show the chord name on the screen.</p></div>
+  <img class="shot" loading="lazy" src="images/learn.webp" width="1600" height="1030" alt="MIDI Learn mode: every pad shows its MIDI note and every slider its CC number">
+</section>
+
+<section id="install" class="wrap">
+  <h2>Install</h2>
+  <p>FretChord makes no sound by itself: it needs an instrument after it.</p>
+  <div class="cols two">
+    <div class="card"><h3>VST3</h3><ol>
+      <li>Unzip the download.</li>
+      <li>Copy the whole <b>FretChord.vst3</b> folder to <code>C:\Program Files\Common Files\VST3</code>.</li>
+      <li>Rescan your plug-ins. FretChord is listed with the instruments.</li>
+      <li>Send its MIDI output to your instrument. Your host must accept MIDI from a VST3 plug-in.</li></ol></div>
+    <div class="card"><h3>JSFX for Reaper</h3><ol>
+      <li>Choose Options &gt; Show REAPER resource path.</li>
+      <li>Unzip the <b>FretChord</b> folder into the <code>Effects</code> folder.</li>
+      <li>Add FretChord to a track, then your instrument after it.</li>
+      <li>With an Akai Fire, run the included script to create the tracks and routing.</li></ol></div>
+  </div>
+  <p class="note">Early release. The VST3 passes Steinberg’s validator but still needs testing in real hosts.</p>
+</section>
+
+<section id="manuals" class="wrap">
+  <h2>Manuals</h2>
+  <p class="links"><a href="downloads/FretChord-Manual.pdf">English manual (PDF)</a><a href="downloads/FretChord-Manuel.pdf" lang="fr" hreflang="fr">Manuel en français (PDF)</a></p>
+</section>
+</main>
+
+<footer class="wrap">
+  <p>FretChord by DAFONK. <a href="https://github.com/sebdafonk/Fretchord">Source code</a> under <a href="LICENSE">GPL-3.0</a>, <a href="LICENSES-third-party.txt">third-party licences</a>.</p>
+  <p>VST is a trademark of Steinberg Media Technologies GmbH. Not affiliated with Akai, Cockos or Steinberg.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,1259 @@
+desc:FretChord - MIDI guitar chords (Akai Fire, keyboard, 8x8 pads)
+version: 1.2
+// FretChord : joue des accords de guitare a partir de deux gestes, la fondamentale puis le type.
+// A placer AVANT l'instrument, sur la meme piste. Mode d'emploi : FretChord-LISEZMOI.md
+//
+// Police de l'ecran du Fire : "classic 5x7", (c) 2012 Adafruit Industries, licence BSD.
+//   Redistribution and use in source and binary forms, with or without modification, are permitted
+//   provided that this copyright notice, this condition and the following disclaimer are retained.
+//   THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT ANY EXPRESS OR IMPLIED WARRANTY OR LIABILITY.
+// Protocole SysEx du Fire : non documente par Akai, d'apres les articles de Paul Curtis (blog SEGGER).
+
+slider1:strum_dir=0<0,2,1{Down,Up,Alternate}>-Strum: direction
+slider2:strum_ms=18<0,100,1>-Strum: string delay (ms)
+slider3:accent=0<0,3,1{Normal,Accent 1,Accent 2,Accent 3}>-Attack: accent
+slider4:vel_base=96<1,127,1>-Attack: velocity
+slider5:hold_mode=0<0,2,1{Normal,Tenuto,Staccato}>-Hold: mode
+slider6:dur_pct=50<5,200,1>-Hold: staccato length (% of a quarter note)
+slider7:out_mode=0<0,1,1{1 channel,1 per string}>-Output: channels
+slider8:octave=0<-1,1,1>-Output: octave
+slider9:out_chan=1<1,16,1>-Output: channel (or first channel)
+slider10:ctl_mode=0<0,2,1{Akai Fire,MIDI keyboard,8x8 pads}>-Controller
+slider11:fire_on=1<0,1,1{No,Yes}>-Fire: pad colors and screen
+slider12:fire_thr=80<1,127,1>-Fire: hard hit threshold
+slider13:fire_bus=2<2,16,1>-Fire: feedback MIDI bus
+slider14:fire_bri=60<10,100,1>-Fire: brightness (%)
+slider15:fire_direct=0<0,1,1{No,Yes}>-Fire: direct connection
+
+in_pin:none
+out_pin:none
+options:gfx_hz=30 no_meter
+
+@init
+ext_noinit = 1;      // ne pas couper les notes au demarrage du transport
+ext_midi_bus = 1;    // le retour vers le Fire sort sur un bus separe
+
+// ---------------------------------------------------------------- memoire
+NO = -99;            // corde muette
+m_open = 0;          // 6 cordes a vide, du grave a l'aigu
+m_shape = 100;       // formes deplacables [3 familles][24 types][6 cordes]
+m_font = 600;        // police 5x7
+m_vt = 1200;         // voicings calcules [12][24][5][6]
+m_vn = 10000;        // nombre de variations [12][24]
+m_var = 10400;       // variation choisie [12][24]        (sauvegarde)
+m_asg = 10700;       // type affecte a chaque pad [18]    (sauvegarde)
+m_usr = 10800;       // accords utilisateur [12][4][6]    (sauvegarde)
+m_mapn = 11200;      // note recue -> fonction [128]      (sauvegarde)
+m_mapc = 11400;      // CC recu -> reglage [128]          (sauvegarde)
+m_padpc = 11600;     // hauteur de chaque pad de fondamentale [18]
+m_cnt = 11700;       // notes actives [16][128]
+m_pon = 14000;       // depart prevu, par corde (-1 = rien)
+m_pnote = 14010; m_pvel = 14020; m_poff = 14030;
+m_sact = 14040;      // corde qui sonne
+m_snote = 14050; m_sch = 14060; m_soff = 14070;
+m_q = 14100;         // file des clics de l'interface [64][2]
+m_held = 14300;      // fondamentales tenues [18]
+m_ftime = 14330;     // heure d'appui des pads de fonction [64]
+m_fold = 14400;      // valeur a restaurer si le pad etait maintenu [64]
+m_led = 14500; m_ledp = 14700;  // couleurs du Fire, voulues / envoyees
+m_ol = 15000;        // ecran du Fire
+m_sx = 17000;        // tampon SysEx
+m_edf = 19000;       // accord en cours d'edition [6]
+m_cur = 19010;       // dernier accord joue [6]
+m_dsp = 19020;       // accord affiche [6]
+m_rx = 19100;        // tampon de reception
+m_tn = 19200;        // noms des types [24]
+m_nn = 19230;        // noms des notes [12]
+m_dn = 19250;        // noms des degres [12]
+m_pn = 19270;        // noms des reglages
+
+m_open[0]=40; m_open[1]=45; m_open[2]=50; m_open[3]=55; m_open[4]=59; m_open[5]=64;
+
+m_tn[0]="M"; m_tn[1]="M7"; m_tn[2]="6"; m_tn[3]="add9"; m_tn[4]="M7(9)"; m_tn[5]="6(9)";
+m_tn[6]="m"; m_tn[7]="m7"; m_tn[8]="m6"; m_tn[9]="m7(9)"; m_tn[10]="m6(9)"; m_tn[11]="m7-5";
+m_tn[12]="7"; m_tn[13]="9"; m_tn[14]="sus4"; m_tn[15]="7sus4"; m_tn[16]="aug"; m_tn[17]="dim";
+m_tn[18]="5"; m_tn[19]="m(add9)"; m_tn[20]="mM7"; m_tn[21]="7(b9)"; m_tn[22]="7(#9)"; m_tn[23]="7(13)";
+m_nn[0]="C"; m_nn[1]="C#"; m_nn[2]="D"; m_nn[3]="D#"; m_nn[4]="E"; m_nn[5]="F";
+m_nn[6]="F#"; m_nn[7]="G"; m_nn[8]="G#"; m_nn[9]="A"; m_nn[10]="A#"; m_nn[11]="B";
+m_dn[0]="R"; m_dn[1]="b9"; m_dn[2]="9"; m_dn[3]="b3"; m_dn[4]="3"; m_dn[5]="4";
+m_dn[6]="b5"; m_dn[7]="5"; m_dn[8]="#5"; m_dn[9]="6"; m_dn[10]="b7"; m_dn[11]="7";
+m_pn[1]="Strum"; m_pn[2]="Velocity"; m_pn[3]="Length"; m_pn[4]="Octave"; m_pn[5]="Variation";
+
+// pads de fondamentale : corde D (D a G), corde A (A a D), corde E grave (E a A)
+i = 0; loop(6, m_padpc[i] = 2+i; m_padpc[6+i] = (9+i)%12; m_padpc[12+i] = 4+i; i += 1; );
+
+// ---------------------------------------------------------------- police
+function f5(a b c d e) local(k v j)
+(
+  k = 0;
+  loop(5,
+    v = k==0 ? a : k==1 ? b : k==2 ? c : k==3 ? d : e;
+    j = 0; loop(5, m_font[f_n*5+j] = v % 128; v = floor(v/128); j += 1; );
+    f_n += 1; k += 1;
+  );
+);
+f_n = 0;
+f5(0, 1556480, 14680960, 5635391380, 4922004772);
+f5(26516523427, 21543363766, 6407168, 136875520, 59285632);
+f5(11335093802, 2165277704, 102498304, 2164392968, 202899456);
+f5(545392672, 16788908222, 136306944, 18944779506, 13852893345);
+f5(4561603096, 15446663847, 13307635004, 1898205377, 14649812150);
+f5(8140252358, 327680, 860160, 17519936512, 5410982420);
+f5(2189992064, 1630945410, 21126144190, 33324026236, 14649812223);
+f5(9264193726, 16780386559, 17602602239, 287458559, 31041020094);
+f5(34108212351, 138403968, 401629216, 17519936639, 17315143807);
+f5(34095956351, 34124989055, 16780386494, 1629635839, 25303474366);
+f5(18876876031, 13576070310, 809484419, 17046708287, 8389660703);
+f5(17046577215, 26617186915, 815661571, 18147863777, 17585700736);
+f5(8623620610, 34228691072, 1077952772, 17315143744, 16892288);
+f5(17432914464, 15176111231, 10881147448, 34176311864, 6619998776);
+f5(557810688, 32271569432, 32220710015, 136274432, 128983072);
+f5(143263871, 136306816, 32222610044, 32220710012, 15176114744);
+f5(6518541436, 33336922648, 2155938940, 9841224264, 9807315460);
+f5(33354162236, 7584354332, 16241139772, 18337764420, 33319815244);
+f5(18414383684, 137200640, 1949696, 17670272, 545292418);
+
+// ---------------------------------------------------------------- table des voicings
+// Une ligne = une forme. Frettes relatives a la fondamentale, du Mi grave au Mi aigu. NO = muette.
+function shp(fam typ a b c d e f) local(p)
+(
+  p = m_shape + (fam*24+typ)*6;
+  p[0]=a; p[1]=b; p[2]=c; p[3]=d; p[4]=e; p[5]=f;
+);
+// --- fondamentale sur la corde de Mi grave
+shp(0, 0, 0, 2, 2, 1, 0, 0);  // M
+shp(0, 1, 0, NO, 1, 1, 0, NO);  // M7
+shp(0, 2, 0, NO, -1, 1, 0, NO);  // 6
+shp(0, 3, 0, 2, 2, 1, 0, 2);  // add9
+shp(0, 4, 0, -1, 1, -1, 0, NO);  // M7(9)
+shp(0, 5, 0, -1, -1, -1, 0, 0);  // 6(9)
+shp(0, 6, 0, 2, 2, 0, 0, 0);  // m
+shp(0, 7, 0, 2, 0, 0, 0, 0);  // m7
+shp(0, 8, 0, NO, -1, 0, 0, NO);  // m6
+shp(0, 9, 0, 2, 0, 0, 0, 2);  // m7(9)
+shp(0,10, 0, NO, -1, 0, 0, 2);  // m6(9)
+shp(0,11, 0, NO, 0, 0, -1, NO);  // m7-5
+shp(0,12, 0, 2, 0, 1, 0, 0);  // 7
+shp(0,13, 0, 2, 0, 1, 0, 2);  // 9
+shp(0,14, 0, 2, 2, 2, 0, 0);  // sus4
+shp(0,15, 0, 2, 0, 2, 0, 0);  // 7sus4
+shp(0,16, 0, NO, 2, 1, 1, 0);  // aug
+shp(0,17, 0, NO, -1, 0, -1, NO);  // dim
+shp(0,18, 0, 2, 2, NO, NO, NO);  // 5
+shp(0,19, 0, 2, 2, 0, 0, 2);  // m(add9)
+shp(0,20, 0, 2, 1, 0, 0, 0);  // mM7
+shp(0,21, 0, 2, 0, 1, 0, 1);  // 7(b9)
+shp(0,22, 0, 2, 0, 1, 0, 3);  // 7(#9)
+shp(0,23, 0, NO, 0, 1, 2, 0);  // 7(13)
+// --- fondamentale sur la corde de La
+shp(1, 0, NO, 0, 2, 2, 2, 0);  // M
+shp(1, 1, NO, 0, 2, 1, 2, 0);  // M7
+shp(1, 2, NO, 0, 2, 2, 2, 2);  // 6
+shp(1, 3, NO, 0, 2, 4, 2, 0);  // add9
+shp(1, 4, NO, 0, -1, 1, 0, 0);  // M7(9)
+shp(1, 5, NO, 0, -1, -1, 0, 0);  // 6(9)
+shp(1, 6, NO, 0, 2, 2, 1, 0);  // m
+shp(1, 7, NO, 0, 2, 0, 1, 0);  // m7
+shp(1, 8, NO, 0, 2, 2, 1, 2);  // m6
+shp(1, 9, NO, 0, -2, 0, 0, NO);  // m7(9)
+shp(1,10, NO, 0, -2, -1, 0, 0);  // m6(9)
+shp(1,11, NO, 0, 1, 0, 1, NO);  // m7-5
+shp(1,12, NO, 0, 2, 0, 2, 0);  // 7
+shp(1,13, NO, 0, -1, 0, 0, 0);  // 9
+shp(1,14, NO, 0, 2, 2, 3, 0);  // sus4
+shp(1,15, NO, 0, 2, 0, 3, 0);  // 7sus4
+shp(1,16, NO, 0, 3, 2, 2, 1);  // aug
+shp(1,17, NO, 0, 1, -1, 1, NO);  // dim
+shp(1,18, NO, 0, 2, 2, NO, NO);  // 5
+shp(1,19, NO, 0, 2, 4, 1, 0);  // m(add9)
+shp(1,20, NO, 0, 2, 1, 1, 0);  // mM7
+shp(1,21, NO, 0, -1, 0, -1, NO);  // 7(b9)
+shp(1,22, NO, 0, -1, 0, 1, NO);  // 7(#9)
+shp(1,23, NO, 0, 2, 0, 2, 2);  // 7(13)
+// --- fondamentale sur la corde de Re
+shp(2, 0, NO, NO, 0, 2, 3, 2);  // M
+shp(2, 1, NO, NO, 0, 2, 2, 2);  // M7
+shp(2, 2, NO, NO, 0, 2, 0, 2);  // 6
+shp(2, 3, NO, NO, 0, -1, 3, 0);  // add9
+shp(2, 4, NO, NO, 0, -1, 2, 0);  // M7(9)
+shp(2, 5, NO, NO, 0, -1, 0, 0);  // 6(9)
+shp(2, 6, NO, NO, 0, 2, 3, 1);  // m
+shp(2, 7, NO, NO, 0, 2, 1, 1);  // m7
+shp(2, 8, NO, NO, 0, 2, 0, 1);  // m6
+shp(2, 9, NO, NO, 0, -2, 1, 0);  // m7(9)
+shp(2,10, NO, NO, 0, -2, 0, 0);  // m6(9)
+shp(2,11, NO, NO, 0, 1, 1, 1);  // m7-5
+shp(2,12, NO, NO, 0, 2, 1, 2);  // 7
+shp(2,13, NO, NO, 0, -1, 1, 0);  // 9
+shp(2,14, NO, NO, 0, 2, 3, 3);  // sus4
+shp(2,15, NO, NO, 0, 2, 1, 3);  // 7sus4
+shp(2,16, NO, NO, 0, 3, 3, 2);  // aug
+shp(2,17, NO, NO, 0, 1, 0, 1);  // dim
+shp(2,18, NO, NO, 0, 2, 3, NO);  // 5
+shp(2,19, NO, NO, 0, -2, NO, 0);  // m(add9)
+shp(2,20, NO, NO, 0, 2, 2, 1);  // mM7
+shp(2,21, NO, NO, 0, -1, 1, -1);  // 7(b9)
+shp(2,22, NO, NO, 0, -1, 1, 1);  // 7(#9)
+shp(2,23, NO, NO, NO, NO, NO, NO);  // 7(13)
+
+// ajoute un voicing, classe par position sur le manche
+function vt_pos(p) local(j r)
+( r = 99; j = 0; loop(6, p[j] > NO ? r = min(r, p[j]); j += 1; ); r; );
+
+function vt_add(rt typ a b c d e f) local(p n q j same dup t k)
+(
+  p = m_vt + (rt*24+typ)*30;
+  n = m_vn[rt*24+typ];
+  q = p + n*6;
+  q[0]=a; q[1]=b; q[2]=c; q[3]=d; q[4]=e; q[5]=f;
+  dup = 0; k = 0;
+  loop(n, same = 1; j = 0; loop(6, p[k*6+j] != q[j] ? same = 0; j += 1; ); same ? dup = 1; k += 1; );
+  !dup && n < 5 ? (
+    k = n;
+    while (k > 0 && vt_pos(p+k*6) < vt_pos(p+(k-1)*6)) (
+      j = 0; loop(6, t = p[k*6+j]; p[k*6+j] = p[(k-1)*6+j]; p[(k-1)*6+j] = t; j += 1; );
+      k -= 1;
+    );
+    m_vn[rt*24+typ] = n+1;
+  );
+);
+
+function vt_build() local(rt typ fam p base lo j has)
+(
+  memset(m_vn, 0, 288);
+  // accords ouverts
+  vt_add(0, 0, NO, 3, 2, 0, 1, 0);  // C
+  vt_add(0, 3, NO, 3, 2, 0, 3, 0);  // Cadd9
+  vt_add(0, 12, NO, 3, 2, 3, 1, 0);  // C7
+  vt_add(0, 1, NO, 3, 2, 0, 0, 0);  // CM7
+  vt_add(0, 2, NO, 3, 2, 2, 1, 0);  // C6
+  vt_add(0, 13, NO, 3, 2, 3, 3, 0);  // C9
+  vt_add(0, 4, NO, 3, 0, 0, 0, 0);  // CM7(9)
+  vt_add(0, 14, NO, 3, 3, 0, 1, 1);  // Csus4
+  vt_add(7, 0, 3, 2, 0, 0, 0, 3);  // G
+  vt_add(7, 12, 3, 2, 0, 0, 0, 1);  // G7
+  vt_add(7, 1, 3, 2, 0, 0, 0, 2);  // GM7
+  vt_add(7, 2, 3, 2, 0, 0, 0, 0);  // G6
+  vt_add(7, 3, 3, 2, 0, 2, 0, 3);  // Gadd9
+  vt_add(7, 14, 3, NO, 0, 0, 1, 3);  // Gsus4
+  vt_add(5, 1, NO, NO, 3, 2, 1, 0);  // FM7
+  vt_add(11, 12, NO, 2, 1, 2, 0, 2);  // B7
+  vt_add(11, 7, NO, 2, 0, 2, 0, 2);  // Bm7
+  rt = 0;
+  loop(12, typ = 0;
+    loop(24, fam = 0;
+      loop(3,
+        p = m_shape + (fam*24+typ)*6;
+        base = (rt - (fam==0 ? 4 : fam==1 ? 9 : 2) + 12) % 12;
+        lo = 0; has = 0; j = 0;
+        loop(6, p[j] > NO ? ( lo = min(lo, p[j]); has = 1; ); j += 1; );
+        base + lo < 0 ? base += 12;
+        has ? vt_add(rt, typ,
+          p[0]>NO ? p[0]+base : NO, p[1]>NO ? p[1]+base : NO, p[2]>NO ? p[2]+base : NO,
+          p[3]>NO ? p[3]+base : NO, p[4]>NO ? p[4]+base : NO, p[5]>NO ? p[5]+base : NO);
+        fam += 1;
+      );
+      typ += 1;
+    );
+    rt += 1;
+  );
+);
+vt_build();
+
+// ---------------------------------------------------------------- affectations MIDI
+// Fonctions : 1-18 fondamentales, 21-38 types, 41 bas, 42 haut, 43 accent 1, 44 accent 2, 45 tenuto,
+// 46 staccato, 47 alterne, 51-54 USR, 55/56 octave -/+, 57/58 variation -/+, 59/60 frette -/+,
+// 61 edition, 62 panique, 63 touche ignoree.
+function map_load(mode) local(j r)
+(
+  memset(m_mapn, 0, 128); memset(m_mapc, 0, 128);
+  mode == 0 ? (                                      // Akai Fire
+    j = 16; loop(102, m_mapn[j] = 63; j += 1; );     // boutons et bagues : ignores par defaut
+    j = 0;
+    loop(6,
+      m_mapn[54+j] = 41+j;
+      m_mapn[70+j] = 1+j;   m_mapn[86+j] = 7+j;   m_mapn[102+j] = 13+j;
+      m_mapn[80+j] = 21+j;  m_mapn[96+j] = 27+j;  m_mapn[112+j] = 33+j;
+      m_mapn[64+j] = 51+j;                           // USR 1-4, octave -/+
+      j += 1;
+    );
+    m_mapn[77]=57; m_mapn[78]=58; m_mapn[93]=59; m_mapn[94]=60; m_mapn[109]=61;
+    m_mapn[34]=57; m_mapn[35]=58;                    // GRID gauche / droite
+    m_mapn[32]=59; m_mapn[31]=60;                    // PATTERN bas / haut
+    m_mapn[52]=62;                                   // STOP
+    m_mapc[16]=17; m_mapc[17]=18; m_mapc[18]=19; m_mapc[19]=20; m_mapc[118]=21;  // +16 = relatif
+  ) : mode == 1 ? (                                  // clavier : C1-B1 puis C2-F3
+    j = 0; loop(18, m_mapn[36+j] = 21+j; j += 1; );
+    j = 17; loop(18, m_mapn[24+m_padpc[j]%12] = 1+j; j -= 1; );
+  ) : (                                              // pads 8x8, 36 = coin bas gauche
+    j = 36; loop(64, m_mapn[j] = 63; j += 1; );
+    r = 0;
+    loop(6, j = 0;
+      loop(6, m_mapn[36+r*8+j] = r < 3 ? 13-r*6+j : 33-(r-3)*6+j; j += 1; );
+      r += 1;
+    );
+    m_mapn[42]=57; m_mapn[43]=58; m_mapn[50]=55; m_mapn[51]=56; m_mapn[58]=41; m_mapn[59]=42;
+    m_mapn[66]=43; m_mapn[67]=44; m_mapn[74]=45; m_mapn[75]=46; m_mapn[82]=47; m_mapn[83]=62;
+    j = 0; loop(4, m_mapn[84+j] = 51+j; j += 1; );
+  );
+  map_mode = mode;
+);
+
+// ---------------------------------------------------------------- etat initial (une seule fois)
+!inited ? (
+  inited = 1;
+  memset(m_var, 0, 288);
+  i = 0; loop(18, m_asg[i] = i; i += 1; );
+  i = 0; loop(288, m_usr[i] = NO; i += 1; );
+  i = 0; loop(6, m_edf[i] = NO; m_pon[i] = -1; i += 1; );
+  sel_root = 9; root_pad = 17; sel_type = 7; type_pad = 7;   // Am7
+  usr_slot = 0; ui_view = 0; edit_pos = 5; t_abs = 0;
+  map_load(ctl_mode);
+  fire_full = 1;
+);
+
+// ================================================================ moteur (contexte audio)
+function a_on(ofs ch note vel) local(c)
+(
+  c = m_cnt + ch*128 + note;
+  midi_bus = 0;
+  c[0] > 0 ? midisend(ofs, $x80+ch, note, 0);        // meme note sur deux cordes : on la refrappe
+  c[0] += 1;
+  midisend(ofs, $x90+ch, note, vel);
+  led_out = 1;
+);
+function a_off(ofs ch note) local(c)
+(
+  c = m_cnt + ch*128 + note;
+  c[0] > 0 ? ( c[0] -= 1; c[0] == 0 ? ( midi_bus = 0; midisend(ofs, $x80+ch, note, 0); ); );
+);
+
+// joue tout ce qui est prevu avant t_lim ; a egalite, les fins passent avant les departs
+function a_flush(t_lim) local(s best bt kind ofs)
+(
+  while (
+    kind = 0; bt = t_lim;
+    s = 0; loop(6, m_sact[s] && m_soff[s] >= 0 && m_soff[s] < bt ? ( bt = m_soff[s]; best = s; kind = 1; ); s += 1; );
+    s = 0; loop(6, m_pon[s] >= 0 && m_pon[s] < bt ? ( bt = m_pon[s]; best = s; kind = 2; ); s += 1; );
+    kind ? (
+      ofs = max(0, min(samplesblock-1, floor(bt - t_abs)));
+      m_sact[best] ? ( a_off(ofs, m_sch[best], m_snote[best]); m_sact[best] = 0; );
+      kind == 2 ? (
+        m_snote[best] = m_pnote[best];
+        m_sch[best] = out_mode ? min(15, out_chan-1 + 5-best) : out_chan-1;
+        a_on(ofs, m_sch[best], m_snote[best], m_pvel[best]);
+        m_sact[best] = 1; m_soff[best] = m_poff[best]; m_pon[best] = -1;
+      );
+    );
+    kind;
+  );
+);
+
+function a_stop(t) local(s)     // annule le strum en cours, puis relache
+( s = 0; loop(6, m_pon[s] = -1; m_sact[s] ? m_soff[s] = t; s += 1; ); );
+
+function a_release(t) local(s)  // relachement : le strum entame va au bout
+(
+  s = 0;
+  loop(6,
+    m_pon[s] >= 0 ? m_poff[s] = m_pon[s] + srate*0.06;
+    m_sact[s] && (m_soff[s] < 0 || m_soff[s] > t) ? m_soff[s] = t;
+    s += 1;
+  );
+);
+
+function a_panic(t) local(c n ofs)
+(
+  ofs = max(0, min(samplesblock-1, floor(t - t_abs)));
+  s_ = 0; loop(6, m_pon[s_] = -1; m_sact[s_] = 0; s_ += 1; );
+  midi_bus = 0;
+  c = 0;
+  loop(16, n = 0;
+    loop(128, m_cnt[c*128+n] > 0 ? ( midisend(ofs, $x80+c, n, 0); m_cnt[c*128+n] = 0; ); n += 1; );
+    c += 1;
+  );
+  c = out_chan-1; loop(out_mode ? 6 : 1, c < 16 ? midisend(ofs, $xB0+c, 123, 0); c += 1; );
+  play_fn = 0; memset(m_held, 0, 18);
+);
+
+function a_frets(dst) local(p)  // frettes de l'accord selectionne
+(
+  p = sel_type >= 100 ? m_usr + (sel_root*4 + sel_type-100)*6
+                      : m_vt + (sel_root*24+sel_type)*30 + m_var[sel_root*24+sel_type]*6;
+  memcpy(dst, p, 6);
+);
+
+function a_vel(vin hard) local(v ac)
+(
+  ac = accent;
+  hard && ac == 0 ? ac = 1;
+  v = vel_base * vin;
+  ac == 1 ? v += 25 : ac == 2 ? v *= 0.7 : ac == 3 ? v *= 0.5;
+  max(1, min(127, floor(v+0.5)));
+);
+
+function a_strum(t vel) local(s k n up gap)
+(
+  a_stop(t);
+  up = strum_dir == 1 ? 1 : strum_dir == 2 ? alt_up : 0;
+  strum_dir == 2 ? alt_up = !alt_up;
+  gap = strum_ms * srate * 0.001;
+  k = 0; n = 0;
+  loop(6,
+    s = up ? 5-k : k;
+    m_cur[s] > NO ? (
+      m_pnote[s] = max(0, min(127, m_open[s] + m_cur[s] + 12*octave));
+      m_pvel[s] = vel;
+      m_pon[s] = t + n*gap;
+      m_poff[s] = hold_mode == 2 ? m_pon[s] + max(64, dur_pct*0.01 * srate*60/max(20,tempo)) : -1;
+      n += 1;
+    );
+    k += 1;
+  );
+  strum_up_now = up;
+);
+
+function a_play(fn t vel) ( a_frets(m_cur); a_strum(t, vel); play_fn = fn; );
+
+function a_popup(p) ( pop_p = p; pop_t = time_precise(); );
+
+function a_var(d) local(n k)
+(
+  sel_type >= 100 ? (
+    usr_slot = (sel_type - 100 + d + 4) % 4; sel_type = 100 + usr_slot;
+  ) : (
+    k = sel_root*24+sel_type; n = max(1, m_vn[k]);
+    m_var[k] = (m_var[k] + d + n) % n;
+    ui_dirty = 1;
+  );
+);
+
+function a_param(p d)
+(
+  p == 1 ? ( strum_ms = max(0, min(100, strum_ms + d)); sliderchange(strum_ms); );
+  p == 2 ? ( vel_base = max(1, min(127, vel_base + d)); sliderchange(vel_base); );
+  p == 3 ? ( dur_pct = max(5, min(200, dur_pct + d*2)); sliderchange(dur_pct); );
+  p == 4 ? ( octave = max(-1, min(1, octave + d)); sliderchange(octave); );
+  p == 5 ? a_var(d);
+  a_popup(p);
+);
+function a_param_abs(p x) local(n)
+(
+  p == 1 ? ( strum_ms = floor(x*100/127+0.5); sliderchange(strum_ms); );
+  p == 2 ? ( vel_base = max(1, x); sliderchange(vel_base); );
+  p == 3 ? ( dur_pct = floor(5+x*195/127+0.5); sliderchange(dur_pct); );
+  p == 4 ? ( octave = x < 43 ? -1 : x > 84 ? 1 : 0; sliderchange(octave); );
+  p == 5 && sel_type < 100 ? (
+    n = max(1, m_vn[sel_root*24+sel_type]);
+    m_var[sel_root*24+sel_type] = min(n-1, floor(x*n/128)); ui_dirty = 1;
+  );
+  a_popup(p);
+);
+
+function a_edit_load() local(j any p)
+(
+  p = m_usr + (sel_root*4+usr_slot)*6; any = 0;
+  j = 0; loop(6, p[j] > NO ? any = 1; j += 1; );
+  any ? memcpy(m_edf, p, 6);
+  edit_lo = 99; j = 0; loop(6, m_edf[j] > 0 ? edit_lo = min(edit_lo, m_edf[j]); j += 1; );
+  edit_lo < 99 ? edit_pos = max(1, min(11, edit_lo));
+);
+function a_view(v)
+(
+  v == 3 && ui_view != 3 ? (
+    sel_type >= 100 ? usr_slot = sel_type - 100;
+    a_frets(m_edf); a_edit_load();                   // un emplacement vide part de l'accord affiche
+  );
+  ui_view = v;
+);
+
+function a_setacc(bit fn) ( m_fold[fn-40] = accent; accent = accent ~ bit; sliderchange(accent); );
+function a_sethold(v fn) ( m_fold[fn-40] = hold_mode; hold_mode = hold_mode == v ? 0 : v; sliderchange(hold_mode); );
+
+function a_press(fn t vel) local(j)
+(
+  fn >= 1 && fn <= 18 ? (
+    held_n += 1; m_held[fn-1] = held_n;
+    root_pad = fn-1; sel_root = m_padpc[root_pad];
+    ui_view == 3 ? a_edit_load();
+  ) : fn >= 21 && fn <= 38 ? (
+    type_pad = fn-21; sel_type = m_asg[type_pad];
+    a_play(fn, t, vel);
+  ) : fn == 41 || fn == 42 ? (
+    m_ftime[fn-40] = time_precise();
+    strum_dir = m_ftime[(fn==41 ? 42 : 41)-40] > 0 ? 2 : fn-41;   // les deux ensemble : alterne
+    sliderchange(strum_dir);
+  ) : fn == 47 ? ( strum_dir = strum_dir == 2 ? 0 : 2; sliderchange(strum_dir);
+  ) : fn >= 43 && fn <= 46 ? (
+    m_ftime[fn-40] = time_precise();
+    fn == 43 ? a_setacc(1, fn) : fn == 44 ? a_setacc(2, fn) : fn == 45 ? a_sethold(1, fn) : a_sethold(2, fn);
+  ) : fn >= 51 && fn <= 54 ? (
+    usr_slot = fn-51; sel_type = 100+usr_slot;
+    ui_view == 3 ? a_edit_load();
+    a_play(fn, t, vel);
+  ) : fn == 55 || fn == 56 ? a_param(4, fn == 55 ? -1 : 1)
+    : fn == 57 || fn == 58 ? a_param(5, fn == 57 ? -1 : 1)
+    : fn == 59 || fn == 60 ? edit_pos = max(1, min(11, edit_pos + (fn == 59 ? -1 : 1)))
+    : fn == 61 ? a_view(ui_view == 3 ? 0 : 3)
+    : fn == 62 ? a_panic(t)
+  // --- commandes de l'interface seulement
+    : fn == 71 ? ( memcpy(m_usr + (sel_root*4+usr_slot)*6, m_edf, 6); sel_type = 100+usr_slot; ui_dirty = 1; saved_t = time_precise(); )
+    : fn == 72 ? ( j = 0; loop(6, m_edf[j] = NO; j += 1; ); )
+    : fn == 73 ? ( memcpy(m_cur, m_edf, 6); a_strum(t, vel); play_fn = fn; )
+    : fn == 74 ? a_play(fn, t, vel)
+    : fn == 75 ? ( j = 0; loop(18, m_asg[j] = j; j += 1; ); ui_dirty = 1; )
+    : fn == 76 ? ( map_load(ctl_mode); ui_dirty = 1; )
+    : fn == 77 ? fire_full = 1
+    : fn >= 80 && fn <= 83 ? a_view(fn-80)
+    : fn >= 85 && fn <= 88 ? ( usr_slot = fn-85; a_edit_load(); )
+    : fn >= 90 && fn <= 95 ? ( sel_type < 100 ? ( m_var[sel_root*24+sel_type] = fn-90; ui_dirty = 1; a_play(fn, t, vel); ); )
+    : fn >= 110 && fn <= 133 ? ( m_asg[type_pad] = fn-110; sel_type = fn-110; ui_dirty = 1; a_play(fn, t, vel); )
+    : fn >= 1000 && fn < 2000 ? (                    // manche : 1000 + corde*100 + frette
+      j = floor((fn-1000)/100); fn = (fn-1000) % 100;
+      m_edf[j] == fn ? m_edf[j] = NO : (
+        m_edf[j] = fn;
+        k_ = 0; loop(6, m_cur[k_] = NO; k_ += 1; ); m_cur[j] = fn;
+        a_strum(t, vel); play_fn = 1000;
+      );
+    )
+    : fn >= 2000 && fn < 3000 ? ( learn_fn = fn-2000; learn_p = 0; )
+    : fn >= 3000 && fn < 4000 ? ( learn_p = fn-3000; learn_fn = 0; lc_cc = -1; )
+    : fn >= 4000 && fn < 5000 ? ( j = 0; loop(128, m_mapn[j] == fn-4000 ? m_mapn[j] = 0; j += 1; ); ui_dirty = 1; )
+    : fn >= 5000 && fn < 6000 ? ( j = 0; loop(128, (m_mapc[j]&15) == fn-5000 ? m_mapc[j] = 0; j += 1; ); ui_dirty = 1; );
+);
+
+function a_unpress(fn t) local(j best)
+(
+  fn >= 1 && fn <= 18 ? (
+    m_held[fn-1] = 0;
+    best = -1; j = 0; loop(18, m_held[j] > 0 && (best < 0 || m_held[j] > m_held[best]) ? best = j; j += 1; );
+    best >= 0 ? ( root_pad = best; sel_root = m_padpc[best]; );
+  ) : fn == 41 || fn == 42 ? m_ftime[fn-40] = 0
+  : fn >= 43 && fn <= 46 ? (                         // appui long = temporaire, appui bref = bascule
+    m_ftime[fn-40] > 0 && time_precise() - m_ftime[fn-40] > 0.35 ? (
+      fn < 45 ? ( accent = m_fold[fn-40]; sliderchange(accent); )
+              : ( hold_mode = m_fold[fn-40]; sliderchange(hold_mode); );
+    );
+    m_ftime[fn-40] = 0;
+  ) : (
+    fn >= 1000 && fn < 2000 ? fn = 1000;
+    fn == play_fn ? ( hold_mode == 0 || fn == 1000 ? a_release(t); play_fn = 0; );
+  );
+);
+
+// ================================================================ Akai Fire
+function led(i r g b) ( i *= 3; m_led[i] = r; m_led[i+1] = g; m_led[i+2] = b; );
+
+function fire_leds() local(i fn p on j any)
+(
+  i = 0;
+  loop(64,
+    fn = m_mapn[54+i];
+    fn >= 1 && fn <= 18 ? (
+      fn-1 == root_pad ? led(i,127,32,2) : led(i,46,38,22);
+    ) : fn >= 21 && fn <= 38 ? (
+      fn == play_fn ? led(i,127,90,60) : fn-21 == type_pad && sel_type < 100 ? led(i,127,32,2) : led(i,4,48,22);
+    ) : fn >= 51 && fn <= 54 ? (
+      p = m_usr + (sel_root*4+fn-51)*6; any = 0; j = 0; loop(6, p[j] > NO ? any = 1; j += 1; );
+      sel_type == 100+fn-51 ? led(i,127,32,2) : any ? led(i,6,30,110) : led(i,2,5,18);
+    ) : fn >= 41 && fn <= 62 ? (
+      on = fn == 41 ? strum_dir != 1 : fn == 42 ? strum_dir != 0 : fn == 43 ? accent&1 : fn == 44 ? accent&2
+         : fn == 45 ? hold_mode == 1 : fn == 46 ? hold_mode == 2 : fn == 47 ? strum_dir == 2
+         : fn == 55 ? octave < 0 : fn == 56 ? octave > 0 : fn == 61 ? ui_view == 3 : 0;
+      on ? led(i,120,70,0) : (fn == 59 || fn == 60) && ui_view != 3 ? led(i,0,0,0) : led(i,14,14,18);
+    ) : led(i,0,0,0);
+    i += 1;
+  );
+);
+
+function sx_head(cmd len)
+( m_sx[0]=$xF0; m_sx[1]=$x47; m_sx[2]=$x7F; m_sx[3]=$x43; m_sx[4]=cmd; m_sx[5]=len>>7; m_sx[6]=len&127; );
+
+function fire_send_leds(full off) local(i n k p)
+(
+  n = 0; i = 0; k = off ? 0 : fire_bri*0.01;
+  loop(64,
+    p = i*3;
+    off ? ( m_led[p]=0; m_led[p+1]=0; m_led[p+2]=0; );
+    full || m_led[p] != m_ledp[p] || m_led[p+1] != m_ledp[p+1] || m_led[p+2] != m_ledp[p+2] ? (
+      m_sx[7+n] = i; m_sx[8+n] = floor(m_led[p]*k); m_sx[9+n] = floor(m_led[p+1]*k); m_sx[10+n] = floor(m_led[p+2]*k);
+      n += 4;
+      m_ledp[p]=m_led[p]; m_ledp[p+1]=m_led[p+1]; m_ledp[p+2]=m_led[p+2];
+    );
+    i += 1;
+  );
+  n ? ( sx_head($x65, n); m_sx[7+n] = $xF7; midi_bus = fire_bus-1; midisend_buf(samplesblock-1, m_sx, n+8); );
+);
+
+// Ecran 128 x 64 : 7 pixels par octet, colonnes de 8 pixels entrelacees
+m_bit = 16500;
+m_bit[0]=13; m_bit[1]=19; m_bit[2]=25; m_bit[3]=31; m_bit[4]=37; m_bit[5]=43; m_bit[6]=49;
+m_bit[7]=0; m_bit[8]=20; m_bit[9]=26; m_bit[10]=32; m_bit[11]=38; m_bit[12]=44; m_bit[13]=50;
+m_bit[14]=1; m_bit[15]=7; m_bit[16]=27; m_bit[17]=33; m_bit[18]=39; m_bit[19]=45; m_bit[20]=51;
+m_bit[21]=2; m_bit[22]=8; m_bit[23]=14; m_bit[24]=34; m_bit[25]=40; m_bit[26]=46; m_bit[27]=52;
+m_bit[28]=3; m_bit[29]=9; m_bit[30]=15; m_bit[31]=21; m_bit[32]=41; m_bit[33]=47; m_bit[34]=53;
+m_bit[35]=4; m_bit[36]=10; m_bit[37]=16; m_bit[38]=22; m_bit[39]=28; m_bit[40]=48; m_bit[41]=54;
+m_bit[42]=5; m_bit[43]=11; m_bit[44]=17; m_bit[45]=23; m_bit[46]=29; m_bit[47]=35; m_bit[48]=55;
+m_bit[49]=6; m_bit[50]=12; m_bit[51]=18; m_bit[52]=24; m_bit[53]=30; m_bit[54]=36; m_bit[55]=42;
+function ol_plot(x y) local(xx r p)
+(
+  x >= 0 && x < 128 && y >= 0 && y < 64 ? (
+    xx = x + 128*floor(y/8);
+    r = m_bit[(y%8)*7 + xx%7];
+    p = m_ol + floor(xx/7)*8 + floor(r/7);
+    p[0] = p[0] | (1 << (r%7));
+  );
+);
+function ol_text(str x y sc) local(k c g col row)
+(
+  k = 0;
+  loop(strlen(str),
+    c = str_getchar(str, k, 'cu') - 32;
+    c >= 0 && c < 95 ? (
+      col = 0;
+      loop(5, g = m_font[c*5+col]; row = 0;
+        loop(8, g & (1<<row) ? (
+            ol_i = 0; loop(sc, ol_j = 0; loop(sc, ol_plot(x+col*sc+ol_i, y+row*sc+ol_j); ol_j += 1; ); ol_i += 1; );
+          ); row += 1; );
+        col += 1;
+      );
+    );
+    x += 6*sc; k += 1;
+  );
+);
+function ol_big(str y maxsc) local(sc)
+( sc = max(1, min(maxsc, floor(129/(strlen(str)*6)))); ol_text(str, 0, y + (maxsc-sc)*4, sc); );
+
+function a_name(dst)
+(
+  strcpy(dst, m_nn[sel_root]);
+  sel_type >= 100 ? sprintf(dst, "%s USR%d", m_nn[sel_root], sel_type-99) : sel_type > 0 ? strcat(dst, m_tn[sel_type]);
+);
+
+function a_case(p dst) local(j lo op)
+(
+  lo = 99; op = 0; j = 0;
+  loop(6, p[j] == 0 ? op = 1; p[j] > 0 ? lo = min(lo, p[j]); j += 1; );
+  lo == 99 && !op ? strcpy(dst, "Empty") : op ? strcpy(dst, "Open") : sprintf(dst, "Fret %d", lo);
+);
+
+function fire_screen() local(j n)
+(
+  memset(m_ol, 0, 1171);
+  time_precise() - pop_t < 1.2 && pop_p > 0 && pop_p < 5 ? (
+    ol_text(m_pn[pop_p], 0, 2, 2);
+    pop_p == 1 ? sprintf(#ol, "%d ms", strum_ms) : pop_p == 2 ? sprintf(#ol, "%d", vel_base)
+      : pop_p == 3 ? sprintf(#ol, "%d %%", dur_pct) : sprintf(#ol, "%+d", octave);
+    ol_big(#ol, 28, 4);
+  ) : (
+    a_name(#ol); ol_big(#ol, 0, 4);
+    a_case(m_dsp, #ol2);
+    sel_type < 100 ? sprintf(#ol, "%s  Var %d/%d", #ol2, m_var[sel_root*24+sel_type]+1, m_vn[sel_root*24+sel_type])
+                   : strcpy(#ol, #ol2);
+    ui_view == 3 ? sprintf(#ol, "Edit USR %d", usr_slot+1);
+    ol_text(#ol, 0, 36, 1);
+    strcpy(#ol, ""); j = 0;
+    loop(6, m_dsp[j] > NO ? (
+        n = m_open[j]+m_dsp[j]+12*octave;
+        sprintf(#ol2, "%s%d", m_nn[n%12], floor(n/12)-1); strcat(#ol, #ol2);
+        m_dsp[5] > NO && j < 5 ? strcat(#ol, " ");
+      ); j += 1; );
+    ol_text(#ol, 0, 46, 1);
+    sprintf(#ol, "%s %dms  v%d", strum_dir == 0 ? "Down" : strum_dir == 1 ? "Up" : "Alt", strum_ms, vel_base);
+    ol_text(#ol, 0, 56, 1);
+  );
+);
+function fire_send_screen()
+(
+  sx_head($x0E, 1175);
+  m_sx[7]=0; m_sx[8]=7; m_sx[9]=0; m_sx[10]=127;
+  memcpy(m_sx+11, m_ol, 1171);
+  m_sx[1182] = $xF7;
+  midi_bus = fire_bus-1; midisend_buf(samplesblock-1, m_sx, 1183);
+);
+function h_(v) ( fire_h = (fire_h*31 + v + 200) % 16777213; );
+
+function fire_update() local(now j full)
+(
+  now = time_precise();
+  fire_on && ctl_mode == 0 ? (
+    now - fire_t > 0.04 ? (
+      fire_t = now;
+      full = fire_full || !fire_was || now - fire_tf > 5 || fire_bri != fire_brip;   // renvoi complet regulier
+      full ? ( fire_tf = now; fire_brip = fire_bri; );
+      fire_leds(); fire_send_leds(full, 0);
+      fire_h = 7; h_(sel_root); h_(sel_type); h_(ui_view); h_(usr_slot); h_(strum_dir); h_(strum_ms); h_(vel_base);
+      h_(octave); h_(dur_pct); h_(now - pop_t < 1.2 ? pop_p : 0);
+      j = 0; loop(6, h_(m_dsp[j]); j += 1; );
+      full || (fire_h != fire_hp && now - fire_ts > 0.09) ? (
+        fire_hp = fire_h; fire_ts = now; fire_screen(); fire_send_screen();
+      );
+      fire_full = 0; fire_was = 1;
+    );
+  ) : fire_was ? (
+    fire_send_leds(1, 1); memset(m_ol, 0, 1171); fire_send_screen(); fire_was = 0;
+  );
+);
+
+@slider
+ctl_mode = max(0, min(2, ctl_mode));
+
+@block
+ctl_mode != map_mode ? ( map_load(ctl_mode); fire_full = 1; );
+
+// arret du transport ou sortie du tenuto : on relache
+(play_was & 1) && !(play_state & 1) ? a_stop(t_abs);
+play_was = play_state;
+hold_mode != hold_was ? ( hold_mode == 0 && play_fn == 0 ? a_stop(t_abs); hold_was = hold_mode; );
+
+// clics de l'interface
+while (q_r != q_w) (
+  q_i = q_r & 63;
+  m_q[q_i*2+1] ? a_press(m_q[q_i*2], t_abs, a_vel(1, 0)) : a_unpress(m_q[q_i*2], t_abs);
+  q_r += 1;
+);
+
+// messages MIDI
+while ((rx_len = midirecv_buf(rx_ofs, m_rx, 64)) > 0) (
+  rx_bus = midi_bus;
+  rx_t = t_abs + max(0, rx_ofs);
+  a_flush(rx_t);
+  rx_st = m_rx[0] & $xF0; rx_pass = 1;
+  rx_bus == 0 && rx_len <= 3 ? (
+    rx_st == $x90 && m_rx[2] > 0 ? (
+      led_in = 1;
+      learn_fn > 0 ? (
+        rx_i = 0; loop(128, m_mapn[rx_i] == learn_fn ? m_mapn[rx_i] = 0; rx_i += 1; );
+        m_mapn[m_rx[1]] = learn_fn; learn_fn = 0; ui_dirty = 1; rx_pass = 0;
+      ) : m_mapn[m_rx[1]] > 0 ? (
+        rx_pass = 0;
+        ctl_mode == 0 ? a_press(m_mapn[m_rx[1]], rx_t, a_vel(1, m_rx[2] >= fire_thr))
+                      : a_press(m_mapn[m_rx[1]], rx_t, a_vel(m_rx[2]/100, 0));
+      );
+    ) : rx_st == $x80 || rx_st == $x90 ? (
+      m_mapn[m_rx[1]] > 0 ? ( rx_pass = 0; a_unpress(m_mapn[m_rx[1]], rx_t); );
+    ) : rx_st == $xB0 ? (
+      led_in = 1;
+      m_rx[1] == 120 || m_rx[1] == 123 ? a_panic(rx_t)
+      : learn_p >= 32 ? (                            // deux valeurs identiques de suite : encodeur sans fin
+        rx_pass = 0;
+        m_rx[1] != lc_cc ? ( lc_cc = m_rx[1]; lc_n = 1; ) : (
+          lc_n += 1;
+          m_rx[2] == lc_v || lc_n >= 4 ? (
+            rx_i = 0; loop(128, (m_mapc[rx_i]&15) == learn_p-32 ? m_mapc[rx_i] = 0; rx_i += 1; );
+            m_mapc[lc_cc] = learn_p-32 + (m_rx[2] == lc_v ? 16 : 0); learn_p = 0; ui_dirty = 1;
+          );
+        );
+        lc_v = m_rx[2];
+      )
+      : learn_p > 0 ? ( m_mapc[m_rx[1]] = learn_p; learn_p = 0; ui_dirty = 1; rx_pass = 0; )
+      : m_mapc[m_rx[1]] > 0 ? (
+        rx_pass = 0;
+        rx_p = m_mapc[m_rx[1]] & 15;
+        m_mapc[m_rx[1]] & 16 ? (
+          rx_d = m_rx[2] < 64 ? m_rx[2] : m_rx[2]-128;
+          rx_p >= 4 ? (                              // octave et variation : 4 crans par pas
+            rx_p != acc_p || rx_d*acc_d < 0 ? acc_d = 0;
+            acc_p = rx_p; acc_d += rx_d;
+            abs(acc_d) >= 4 ? ( a_param(rx_p, sign(acc_d)); acc_d = 0; );
+          ) : a_param(rx_p, rx_d);
+        ) : a_param_abs(rx_p, m_rx[2]);
+      );
+    );
+  );
+  rx_pass ? ( midi_bus = rx_bus; midisend_buf(rx_ofs, m_rx, rx_len); );
+);
+a_flush(t_abs + samplesblock);
+t_abs += samplesblock;
+
+ui_view == 3 ? memcpy(m_dsp, m_edf, 6) : a_frets(m_dsp);
+fire_update();
+midi_bus = 0;
+
+@serialize
+sv = 1;
+file_var(0, sv);
+file_var(0, sel_root); file_var(0, root_pad); file_var(0, sel_type); file_var(0, type_pad);
+file_var(0, usr_slot); file_var(0, edit_pos); file_var(0, map_mode);
+file_mem(0, m_var, 288); file_mem(0, m_asg, 18); file_mem(0, m_usr, 288);
+file_mem(0, m_mapn, 128); file_mem(0, m_mapc, 128);
+
+@gfx 1024 660
+// ================================================================ interface (contexte graphique)
+gfx_ext_retina == 0 ? gfx_ext_retina = 1;
+sc = max(0.3, min(gfx_w/1280, gfx_h/824));
+g_ox = floor((gfx_w - 1280*sc)/2); g_oy = floor((gfx_h - 824*sc)/2);
+
+function cx_(v) ( g_ox + floor(v*sc+0.5); );
+function cy_(v) ( g_oy + floor(v*sc+0.5); );
+
+function ink() ( gfx_set(0.078,0.129,0.110,1); );
+function ivory() ( gfx_set(0.953,0.937,0.894,1); );
+function green() ( gfx_set(0.663,0.812,0.749,1); );
+function hot() ( gfx_set(1,0.478,0.302,1); );
+function slate() ( gfx_set(0.184,0.267,0.231,1); );
+function color(c) ( c==0 ? ink() : c==1 ? ivory() : c==2 ? green() : c==3 ? hot() : c==4 ? slate() : gfx_set(0.29,0.25,0.235,1); );
+
+function box(x y w h) local(a b) ( a=cx_(x); b=cy_(y); gfx_rect(a, b, cx_(x+w)-a, cy_(y+h)-b); );
+function rbox(x y w h r) local(a b c d q)
+(
+  a=cx_(x); b=cy_(y); c=cx_(x+w)-a; d=cy_(y+h)-b;
+  q = min(floor(r*sc+0.5), floor(min(c,d)/2));
+  q < 3 ? gfx_rect(a,b,c,d) : (
+    gfx_rect(a+q, b, c-2*q, d); gfx_rect(a, b+q, q, d-2*q); gfx_rect(a+c-q, b+q, q, d-2*q);
+    gfx_circle(a+q, b+q, q-0.5, 1, 1); gfx_circle(a+c-q-1, b+q, q-0.5, 1, 1);
+    gfx_circle(a+q, b+d-q-1, q-0.5, 1, 1); gfx_circle(a+c-q-1, b+d-q-1, q-0.5, 1, 1);
+  );
+);
+
+// polices : 16 emplacements reutilises par (police, taille)
+function font_(face size) local(key k found)
+(
+  size = max(8, floor(size)); key = face*1000+size; found = 0; k = 0;
+  loop(16, m_fk[k] == key ? found = k+1; k += 1; );
+  !found ? ( found = g_fnext+1; g_fnext = (g_fnext+1) % 16; m_fk[found-1] = key; );
+  face == 0 ? gfx_setfont(found, "Bahnschrift SemiBold Condensed", size) : gfx_setfont(found, "Segoe UI Semibold", size);
+);
+// texte ajuste a la largeur ; al : 0 gauche, 1 centre, 2 droite
+function txt(str x y w h size face al) local(tw th px)
+(
+  px = size*sc*1.2;
+  font_(face, px); gfx_measurestr(str, tw, th);
+  tw > w*sc ? ( font_(face, max(8, floor(px*w*sc/tw*0.97))); );
+  gfx_x = cx_(x); gfx_y = cy_(y);
+  gfx_drawstr(str, (al==1 ? 1 : al==2 ? 2 : 0) | 4 | 256, cx_(x+w), cy_(y+h));
+);
+
+function inb(x y w h) ( g_mx >= x && g_mx < x+w && g_my >= y && g_my < y+h; );
+function push(fn v) ( m_q[(q_w&63)*2] = fn; m_q[(q_w&63)*2+1] = v; q_w += 1; );
+function press(fn) ( push(fn, 1); g_down = fn; );
+function clicked(x y w h) ( g_click && inb(x,y,w,h) ? ( g_click = 0; 1; ) : 0; );
+function btn(x y w h str size bg fg) ( color(bg); rbox(x,y,w,h,6); color(fg); txt(str, x+6, y, w-12, h, size, 1, 1); clicked(x,y,w,h); );
+
+function has_note(fn) local(j r) ( r = -1; j = 0; loop(128, m_mapn[j] == fn ? r = j; j += 1; ); r; );
+function has_cc(p) local(j r) ( r = -1; j = 0; loop(128, (m_mapc[j]&15) == p ? r = j; j += 1; ); r; );
+function menu_note(x y w h fn) local(r)
+(
+  g_lclick && inb(x,y,w,h) ? ( g_lclick = 0; push(2000+fn, 1); );
+  g_rclick && inb(x,y,w,h) ? (
+    g_rclick = 0; r = has_note(fn);
+    r >= 0 ? sprintf(#mn, "#Assigned MIDI note: %d||Learn a note|Clear assignment", r)
+           : strcpy(#mn, "#No note assigned||Learn a note");
+    gfx_x = mouse_x; gfx_y = mouse_y; r = gfx_showmenu(#mn);
+    r == 2 ? push(2000+fn, 1) : r == 3 ? push(4000+fn, 1);
+  );
+);
+function menu_cc(x y w h p) local(r)
+(
+  g_lclick && inb(x,y,w,h) ? ( g_lclick = 0; push(3000+p+32, 1); );
+  g_rclick && inb(x,y,w,h) ? (
+    g_rclick = 0; r = has_cc(p);
+    r >= 0 ? sprintf(#mn, "#Assigned MIDI CC: %d||Learn a CC (standard knob)|Learn a CC (endless encoder)|Clear assignment", r)
+           : strcpy(#mn, "#No CC assigned||Learn a CC (standard knob)|Learn a CC (endless encoder)");
+    gfx_x = mouse_x; gfx_y = mouse_y; r = gfx_showmenu(#mn);
+    r == 2 ? push(3000+p, 1) : r == 3 ? push(3000+p+16, 1) : r == 4 ? push(5000+p, 1);
+  );
+);
+
+// ---------------------------------------------------------------- diagramme
+function g_lo(p) local(j r op hi)
+(
+  r = 99; op = 0; hi = 0; j = 0;
+  loop(6, p[j] == 0 ? op = 1; p[j] > 0 ? ( r = min(r,p[j]); hi = max(hi,p[j]); ); j += 1; );
+  g_hi = hi; g_op = op; g_min = r;
+  r == 99 ? 1 : hi <= 5 && op ? 1 : r;
+);
+function diagram(p x y w h big) local(lo n j k yy xx rad dx dy f deg)
+(
+  lo = g_lo(p); n = max(5, min(8, g_hi-lo+1));
+  rad = big ? 13 : 5;
+  dx = (w - (big ? 40 : 16)) / n; dy = h/5; x += big ? 36 : 12;
+  gfx_set(0.56,0.64,0.60,1);
+  j = 0; loop(6, box(x, y+j*dy, dx*n, 1.5); j += 1; );
+  k = 0; loop(n+1, box(x+k*dx, y, k==0 && lo==1 ? 5 : 1.5, h+1.5); k += 1; );
+  k = 0; loop(n, big || k == 0 ? ( green(); sprintf(#gs, "%d", lo+k); txt(#gs, x+k*dx, y+h+(big?14:5), dx, big?20:14, big?14:11, 1, 1); ); k += 1; );
+  j = 0;
+  loop(6,
+    yy = y + (5-j)*dy; f = p[j];
+    big ? ( green(); txt(m_nn[m_open[j]%12], x-36, yy-10, 16, 20, 14, 1, 1); );
+    f <= NO ? ( gfx_set(0.56,0.64,0.60,1); txt("x", x-(big?20:12), yy-10, big?18:10, 20, big?15:11, 1, 1); ) : (
+      deg = (m_open[j]+f-sel_root+1200) % 12;
+      deg == 0 ? hot() : ivory();
+      xx = f == 0 ? x-(big?10:5) : x+(f-lo+0.5)*dx;
+      gfx_circle(cx_(xx), cy_(yy), max(2,floor((f==0 && big ? 10 : rad)*sc)), 1, 1);
+      big ? ( ink(); txt(deg==3 && sel_type==22 ? "#9" : deg==9 && sel_type==17 ? "bb7" : deg==9 && sel_type==23 ? "13" : m_dn[deg], xx-13, yy-10, 26, 20, f==0 ? 11 : 14, 1, 1); );
+    );
+    j += 1;
+  );
+);
+
+function g_name(dst)
+(
+  strcpy(dst, m_nn[sel_root]);
+  ui_view == 3 ? sprintf(dst, "%s USR%d", m_nn[sel_root], usr_slot+1)
+  : sel_type >= 100 ? sprintf(dst, "%s USR%d", m_nn[sel_root], sel_type-99) : sel_type > 0 ? strcat(dst, m_tn[sel_type]);
+);
+function g_case(p dst) ( g_lo(p); g_min == 99 && !g_op ? strcpy(dst, "Empty") : g_op ? strcpy(dst, "Open position") : sprintf(dst, "Fret %d", g_min); );
+
+function g_usrfull(s) local(p j r) ( p = m_usr+(sel_root*4+s)*6; r = 0; j = 0; loop(6, p[j] > NO ? r = 1; j += 1; ); r; );
+
+// ---------------------------------------------------------------- reglages du bas
+function seg(x y w n sel a b c d) local(k ww r)
+(
+  ink(); rbox(x,y,w,44,7); green(); rbox(x+2,y+2,w-4,40,5);
+  ww = (w-4)/n; k = 0; r = -1;
+  loop(n,
+    k == sel ? ( ink(); rbox(x+2+k*ww, y+2, ww, 40, 4); ivory(); ) : ink();
+    txt(k==0 ? a : k==1 ? b : k==2 ? c : d, x+4+k*ww, y, ww-4, 44, 14, 1, 1);
+    clicked(x+k*ww, y, ww, 44) ? r = k;
+    k += 1;
+  );
+  r;
+);
+function knob(id x y w lab val lo hi cur) local(p v)
+(
+  g_learn ? ( p = has_cc(id); p >= 0 ? sprintf(#kv, "CC %d", p) : strcpy(#kv, "No CC"); (learn_p&15) == id ? strcpy(#kv, "..."); val = #kv; );
+  ink(); txt(lab, x, y, w*0.72, 20, 14, 1, 0); txt(val, x+w*0.6, y, w*0.4, 20, 14, 1, 2);
+  gfx_set(0.078,0.129,0.110,0.35); rbox(x, y+31, w, 6, 3);
+  p = (cur-lo)/(hi-lo);
+  ink(); rbox(x, y+31, max(6,p*w), 6, 3); gfx_circle(cx_(x+9+p*(w-18)), cy_(y+34), floor(9*sc), 1, 1);
+  v = cur;
+  clicked(x-6, y+20, w+12, 28) ? g_drag = id;
+  g_drag == id ? v = lo + (hi-lo)*max(0, min(1, (g_mx-x-9)/(w-18)));
+  mouse_wheel != 0 && inb(x-6,y,w+12,48) ? ( v = cur + (mouse_wheel > 0 ? 1 : -1); mouse_wheel = 0; );
+  menu_cc(x-6, y, w+12, 48, id);
+  max(lo, min(hi, floor(v+0.5)));
+);
+
+// ---------------------------------------------------------------- logo DAFONK (160 x 160, couleurs indexees)
+function lg_col(i r g b) ( i *= 3; m_lp[i] = r; m_lp[i+1] = g; m_lp[i+2] = b; );
+function lg_sym(c) ( c < 58 ? c - 48 : c < 91 ? c - 55 : c - 61; );   // 0-9 A-Z a-z
+function lg_row(s) local(k c n)
+(
+  k = 0;
+  loop(strlen(s)/2,
+    c = lg_sym(str_getchar(s, k, 'cu')); n = lg_sym(str_getchar(s, k+1, 'cu'));
+    loop(n, m_lg[lg_n] = c; lg_n += 1; );
+    k += 2;
+  );
+);
+function lg_load()
+(
+  m_lp = 21000; m_lg = 22000; lg_n = 0;
+  lg_col(0,169,207,191); lg_col(1,35,6,93); lg_col(2,37,7,95); lg_col(3,38,9,97); lg_col(4,41,11,100); lg_col(5,42,13,101);
+  lg_col(6,43,13,101); lg_col(7,43,13,102); lg_col(8,43,13,103); lg_col(9,43,14,102); lg_col(10,44,13,103); lg_col(11,44,14,103);
+  lg_col(12,45,14,104); lg_col(13,45,15,104); lg_col(14,46,16,104); lg_col(15,57,25,118); lg_col(16,78,46,138); lg_col(17,94,60,159);
+  lg_col(18,110,91,155); lg_col(19,133,87,211); lg_col(20,157,108,237); lg_col(21,163,116,241); lg_col(22,167,114,251); lg_col(23,167,114,253);
+  lg_col(24,168,115,254); lg_col(25,168,207,191); lg_col(26,169,116,253); lg_col(27,169,116,255); lg_col(28,32,1,94); lg_col(29,169,208,191);
+  lg_col(30,170,116,255); lg_col(31,171,118,255); lg_col(32,174,121,252); lg_col(33,174,125,245); lg_col(34,176,186,201); lg_col(35,189,216,209);
+  lg_col(36,238,228,253); lg_col(37,240,230,255); lg_col(38,250,241,255);
+  lg_row("0LP2T3P1Y1I2G1F2E1D17z7TD1E1F2G1I2Y1P1T3P20eP2T2P1I2F1E1233141517z7V51413123E1F1I2P1T2P20aP2T2Y1I1F1S23151B1D1B2917z7X91B2D1B15131S2F1I1Y1T2P20WP2T2Y1G141S141D2B17z7jB1D241S141G1Y1T2P20TP1T2Y1G121S191");
+  lg_row("D1917z7p91D19122G1Y1T2P10RP1T1P1I141S1B1D17z7vD1B1S141I1P1T1P10OP2T1Y1F1S191D17z7zD191S1F1Y1Z1P20LP1T2I132E17z7z74E132I1T2P10JP1T2I1S191B17z7z76B171S1I1T2P10HP1T101G1S1D1917z7z7891D1S1G101T1P10FP1T101");
+  lg_row("G1S1E17z7z7CE1S1G1P1T1P10DP1T2G1S1E17z7z7EE1S1G1T2P10CP1T1I1S1E17z7z7GE1S1I1T1P10BP1T1I1S1E17z7z7IE1S1I1T1P109P1T1Y13171917z7z7I917141Y1T1P108T1P1F131B17z7z7KB131F1P1T107P1T1I1S1E17z7z7ME1S1I1T1P105P1");
+  lg_row("T1Y141917z7z7O9141Y1T1P104P1T1G1S1D17z7z7OD1S1G1T1P103P1T1Y121B17z7z7QB121Y1T1P102P1T1G121D17z7z7QD121G1T1P101P1T1Y141917z7z7S9141Y1T1P2T1I1S1D17z7z7SD1S1I1T1P1T1P1F141917z7z7S9141F1P1T2I1S1D17z7z7UD1");
+  lg_row("S1I1T2I1S1D17z7z7UD1S1I1T1P1F131B17z7z7UB131F1P1Y1E1517U81BkA17z7F51E1Y1I121B17U413k4171B1C1D1C1B17z79B121I221B17T41FlE1B131133171C1D1B17z75B121I1G121B17SD111H1W1O1UfR1N1M1K2J2H1G1F1B11231B1D1B17z72B1");
+  lg_row("21G1F131B17SD111H1W1N1RgU2V2W4M1K1J1H1F1311131B1C17zB131F241917SD111H1W1N1RhQ1O3N2O1U1V1W2M1J1H1F1211161D1817w9141F1E1417TD111H1W1N1R3Q1OeR7O1N2U1W2M1J1G1B11141D17w51E1D17UD111H1W1N1R3V1WbV3U1R1O1N2O1");
+  lg_row("Q1R4O1N1U1W2K1H1E11151D17vD17VD111H1W1N1R2U1L1KeM1V1W4U1N2O1R4N2V1W1K1H1C111B27z7QD111H1W1N1R1N1W1J111C17ZB1E2F1G2H1J1K1M1W2V1O1N1O1R3O1N1V1W1K1G12131D17z7PD111H1W1N1R1N1W1J111C17Z615141321341F1G1J1K1");
+  lg_row("V1W1V1N1O1R3O1N1V1W1J1F111B27z7ND111H1W1N1R1N1W1J111C17bA1B2C1D1C1713112B1G1J1K1W2O2R3O1N1W1M1H13141D17z7MD111H1W1N1R1N1W1J111C17391D1B1DTB376B1C1D1512111E1H1J1W2N1O1R3N1U1W1J1F111D17z7LD111H1W1N1R1N1");
+  lg_row("W1J111C173412W314151D1E2D1B174B1D1411141G1J1W1V1N1R3O1N1W1K1G111D17z7KD111H1W1N1R1N1W1J111C17241F1GWF2B121S341D1E1B17381D1A11131G1K1W1R1N1R3N1V2H111B27z7ID111H1W1N1R1N1W1J111C171E1S1I1c1aXZ1Y2I1G1F1S2");
+  lg_row("21D1E19173C1B111B1H1Q1W1N1R3O1Q1W1H12171B17z7HD111H1W1N1R1N1W1J111C171E1S1I1c1a1bWc5a1Y1I1G111S141E1B173D15111F1J1W1O2R2O2W1J13171B17z7GD111H1W1N1R1N1W1J111C171E1S1I1c1a1bUa7b1c2a1Y1I1E1S141E19173D131");
+  lg_row("41H1W1V1O1R3M1W1J13171B17z7FD111H1W1N1R1N1W1J111C171E1S1I1c1a1b4aRb6a3b1c2a1I1F1S151E173C17111G1M1W1N1R3M1W1J121B1817z7ED111H1W1N1R1N1W1J111C171E1S1I1c1a1b4cQb3a4b4a2c2a1I1D1S1E1B17281D111F1K1W1N1R3M1");
+  lg_row("W1H111C17z7ED111H1W1N1R1N1W1J111C171E1S1I1c1a1b3a1ZPa3b1c3b1a3b3a2b1c1Z1H1S141E173D121F1K1W1N1R3M1W1H111D17z7DD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1EPF2G1I1J1Y1a1c3a2b3a2c2Y1E1S1E173D131E1J1W1N1");
+  lg_row("R2O1Q1W1G111D17z7CD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1D15N4231S4F1H1Y1a1c2a2b3a2c1Z1G1S1E19172D131E1K1W1N1R2O1V1L1F131B17z7BD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E19OB2D1E2D141S2E1I1Y1c2");
+  lg_row("a2b3a1c1b1I1S1B272D131E1K1W1O1R2N1W1J1317z7CD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E174BKA175B1D1E141S121H1Y1c2a1b3a1b1c1J1S171B172D121F1L1V1O1R2N1W1H111D17z7AD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1");
+  lg_row("a1c1Y1S1E173413J4271B1D1C1B17391E1D1S121I1a1c1a2b2a2c1Y1S171B172D111G1W1Q1R2Q2V1F121B17z79D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E17251E1FKE1B1211231B1D1A173E1D1S1E1Y1c1b1a1b3a1c1Y1S1B19172D111H1");
+  lg_row("W1N1R2O1W1J1417z7AD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1MJK2J1H1G1F1311141D1B173E141S1I1a1c1a1b3a1c1J1S1E173B131J1W1N1R2N1W1H111D17z78D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171");
+  lg_row("C111G1W1O1UIV2W3M1J1H1E11141D173B1E1S1G1a1c1a1b3a1c1I1S1E172B131F1M1V1O1R1O1V1K1F141B17z77D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1RHQ1O2N3U1W2K1H1F11171B173E1S1F1Z1c1a1b4c1H1S1E172D1");
+  lg_row("11H1W1N1R2N1W1H111D17z77D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R4OER5Q1N2V1W1L1H14131D173E121E1Z1c1a1b2a1c1a1F131B172B131J1W1O1R1Q1U1M1F131B17z76D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1");
+  lg_row("a1c1Y1S1E171C111G1W1N1R3U1VEU1O1N2O1R3O1N1V1W1J1F111D173E121F1Z1c1a1b2a1c1Y1S1D172C121G1V1O1R2N1W1H111D17z76D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R2U1M1KEM1V1W2V1O1N1R3O1N1W1M1H111");
+  lg_row("B1A172E1S1G1a1b1a1b2a1c1I1S1E172D111J1W1N1R1Q1V1L1F141A17z75D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J141EDF1G1H1J1K1W2R1N1R3N1U1W1H12171A172E1S1I1c1a1b2a1b1a1F141B171B131F1V1Q1");
+  lg_row("R2N1W1H111D17z75D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J111714C312112E1G1J1V1W1N1R3O1N1W1J121B173E1S1J1c1a1b2a1c1J1S1E172C111J1W1N1R1O1W1K1517z76D111H1W1N1R1N1W1J111C171E1S1I1");
+  lg_row("c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B18BA1B2D1C1511121G1J1W1U1O1R3M1W1H111C172915171Z1c1a1b1a1b1a1F121B171C121G1W1O1R2O1W1G121C17z74D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J1");
+  lg_row("21B17HC22131H1M1W1N1R3M1W1H111D172E1S1H1c1a1b2a1c1Y1S1E17341K1W1O1R1N1W1J111D17z74D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17JC1B111F1K1W1N1R2O1Q1V1G121C172E1S1Y1c1a1b1a1b1");
+  lg_row("a1F131B171D111H1W1N1R1O1V1K1E1517z74D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17LD121F1K1W1N1R2O1W1K1D14172D121G1a1b3a1c1I1S1E171B131F1M1U1R2O1W1G121C17z73D111H1W1N1R1N1W1J1");
+  lg_row("11C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17MD131E1K1W1O1R2N1W1H111D172E1S1Y1c1a1b1a1c1Z1B173B131J1W1N1R1N1W1H111D17z73D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17N");
+  lg_row("D121F1M1V1O1R2Q1M1F131B171D1S1G1c1a1b2a1c1H1S1D171D111H1W1N1R1O1W1J141A17z73D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17OD111H1W1N1R2N1W1J111C172B131Y1c1a1b1a1c1Y1S1E171B131");
+  lg_row("F1U1Q1R1Q1U1M1F131B17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17PD111J1W1N1R2Q1M1F131B171E1S1I1c1a1b1a1c1Z17451C1K1V1O1R1O1W1G111C17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1");
+  lg_row("b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17PB131F1M1U1R2N1W1H111D171D121G1a1b5G111D171C111J1W1N1R1N1W1H111D17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17QD111J1W1N1R1O1V1K1B161");
+  lg_row("729131Y1c1a1b1a1c1I1S1E171D111H1W1N1R1N1W1J111C17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17QB131F1Q2R2O1V1G121B171E1S1K1c1a1b1a1c1Y1S1E171C111G1W1O1R1O1W1J141817z72D111");
+  lg_row("H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RB131J1W1O1R1N1W1H111D171E1S1I1c1a1b1a1c1Y131B171B131F1O1R2O1V1K1E141817z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1");
+  lg_row("R1N1W1J121B17RD111H1W1N1R1N1W1J121B171D111G1b3a1b1a1E141B1A141E1K1V1O1R1U1M1F131B17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RB121G1V1O1R1O1V1K1D15171B141F1a1b1a1b2a1F1");
+  lg_row("31B173K1W1O1R2V1G121B17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RB141F1L1V1O1R1U1M1F131B173Z1c1a1b3G1S1D171B131J1W1O1R1O1W1G121C17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1");
+  lg_row("b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17UK1W1O1R1O1V1G121B171B121Y1c1a1b1a1c1H1S1D171B121J1W1N1R1O1W1G111C17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17SB131J1W1O1R1O1W1G121");
+  lg_row("C171D1S1Y1c1a1b1a1c1I1S1E171C111J1W1N1R1N1W1H111D17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17SB121J1W1N1R1O1W1G111C171D1S1Y1c1a1b1a1c1I1S1E171C111J1W1N1R1N1W1H111D17z71");
+  lg_row("D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17SB121J1W1N1R1O1W1G111C171D1S1Y1c1a1b1a1c1I1S1E171C111J1W1N1R1N1W1H111D17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1");
+  lg_row("W1N1R1N1W1J121B17SB131J1W1O1R1O1W1G121C171D1S1Y1c1a1b1a1c1I1S1E171C111J1W1N1R1N1W1H111D17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17UK1W1O1R1O1V1G121B171B121Y1c1a1b1a1c1");
+  lg_row("H1S1D171B121J1W1N1R1O1W1G111C17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RB141F1L1V1O1R1U1M1F131B173Z1c1a1b3G1S1D171B131J1W1O1R1O1W1G121C17z71D111H1W1N1R1N1W1J111C171E1");
+  lg_row("S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RB121G1V1O1R1O1V1K1D15171B141F1a1b1a1b2a1F131B173K1W1O1R2V1G121B17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RD111H1W1N1R1N1");
+  lg_row("W1J121B171D111G1b3a1b1a1E141B1A141E1K1V1O1R1U1M1F131B17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RB131J1W1O1R1N1W1H111D171E1S1I1c1a1b1a1c1Y131B171B131F1O1R2O1V1K1E14181");
+  lg_row("7z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17QB131F1Q2R2O1V1G121B171E1S1K1c1a1b1a1c1Y1S1E171C111G1W1O1R1O1W1J141817z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111");
+  lg_row("G1W1N1R1N1W1J121B17QD111J1W1N1R1O1V1K1B161729131Y1c1a1b1a1c1I1S1E171D111H1W1N1R1N1W1J111C17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17PB131F1M1U1R2N1W1H111D171D121G1a1b5");
+  lg_row("G111D171C111J1W1N1R1N1W1H111D17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17PD111J1W1N1R2Q1M1F131B171E1S1I1c1a1b1a1c1Z17451C1K1V1O1R1O1W1G111C17z72D111H1W1N1R1N1W1J111C171");
+  lg_row("E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17OD111H1W1N1R2N1W1J111C172B131Y1c1a1b1a1c1Y1S1E171B131F1U1Q1R1Q1U1M1F131B17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17ND121");
+  lg_row("F1M1V1O1R2Q1M1F131B171D1S1G1c1a1b2a1c1H1S1D171D111H1W1N1R1O1W1J141A17z73D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17MD131E1K1W1O1R2N1W1H111D172E1S1Y1c1a1b1a1c1Z1B173B131J1W1");
+  lg_row("O1R1N1W1H111D17z73D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17LD121F1K1W1N1R2O1W1K1D14172D121G1a1b3a1c1I1S1E171B131F1M1U1R2O1W1G121C17z73D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1");
+  lg_row("a1c1Y1S1E171C111G1W1N1R1N1W1J121B17JC1B111F1K1W1N1R2O1Q1V1G121C172E1S1Y1c1a1b1a1b1a1F131B171D111H1W1N1R1O1V1K1E1517z74D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17HC22131H1M1");
+  lg_row("V1N1R3M1W1H111D172E1S1H1c1a1b2a1c1Y1S1E17341K1W1O1R1N1W1J111D17z74D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B18BA1B2D1C1511121G1J1W1U1O1R3M1W1H111C172915171Z1c1a1b1a1b1a1F121");
+  lg_row("B171C121G1W1O1R2O1W1G121C17z74D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J111714C312112E1G1J1V1W1N1R3O1N1W1J1219173E1S1J1c1a1b2a1c1J1S1E172C111J1W1N1R1O1W1K1517z76D111H1W1N1R1N1W1");
+  lg_row("J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J141EDF1G1H1J1K1W2R1N1R3N1U1W1H12171A172E1S1I1c1a1b2a1b1a1F141B171B131F1Q2R2N1W1H111D17z75D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R2U1");
+  lg_row("M1KEM1V1W2V1O1N1R3O1N1W1M1H111B1A172E1S1G1a1b1a1b2a1c1I1S1E172D111J1W1N1R1Q1V1L1F141A17z75D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R3U1VEU1O1N2O1R3O1N1V1W1J1F111D173E121F1Z1c1a1b2a1c1");
+  lg_row("Y1S1D172C121G1V1O1R2N1W1H111D17z76D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R4OER5Q1N2V1W1L1H14131D173E121E1Z1c1a1b2a1c1a1F131B172B131J1W1O1R1Q1U1M1F131B17z76D111H1W1N1R1N1W1J111C171E1");
+  lg_row("S1I1c1a1b1a1c1Y1S1E171C111G1W1N1RHQ1O2N3U1W2K1H1F11171B173E1S1F1Z1c1a1b4c1H1S1E172D111H1W1N1R2N1W1H111D17z77D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1O1UHV3W3M1J1H1E11141D173B1E1S1G1a1c1");
+  lg_row("a1b3a1c1I1S1E172B131F1M1V1O1R1O1V1K1F141B17z77D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1MJK2J1H1G1F1311141D1B173E141S1I1a1c1a1b3a1c1J1S1E173B131J1W1N1R2N1W1H111D17z78D111H1W1N1R1N1W1J111");
+  lg_row("C171E1S1I1c1a1b1a1c1Y1S1E17251E1FKE171211231B1D1A173E1D1S1E1Y1c1b1a1b3a1c1Y1S1B19172D111H1W1N1R2O1W1J1417z7AD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E173413J4271B1D1C1B17391E1D1S121I1a1c1a2b2a2c1Y1");
+  lg_row("S171B172D111G1W1Q1R2Q2V1F121B17z79D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E174BKA175B1D1E141S121H1Y1c2a1b3a1b1c1J1S171B172D121F1L1V1O1R2N1W1H111D17z7AD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E1");
+  lg_row("9OB2D1E2D141S2E1I1Y1c2a2b3a1c1b1I1S1B272D131E1K1W1O1R2N1W1J1317z7CD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1D15N4231S4F1H1Y1a1c2a2b3a2c1Z1G1S1E19172D131E1K1W1N1R2O1V1L1F131B17z7BD111H1W1N1R1N1W1J111");
+  lg_row("C171E1S1I1c1a1b1a1c1Y1S1EPF2G1I1J1Y1a1c3a2b3a2c2Y1E1S1E173D131E1J1W1N1R2O1Q1V1G111D17z7CD111H1W1N1R1N1W1J111C171E1S1I1c1a1b3a1ZPa3b1c3b1a3b3a2b1c1Z1H1S141E173D121F1K1W1N1R3M1W1H111D17z7DD111H1W1N1R1N1");
+  lg_row("W1J111C171E1S1I1c1a1b4cQb3a4b4a2c2a1I1D1S1E1B17281D111F1K1W1N1R3M1W1H111C17z7ED111H1W1N1R1N1W1J111C171E1S1I1c1a1b4aRb6a3b1c2a1I1F1S151E173C17111G1M1W1N1R3M1W1J121B1817z7ED111H1W1N1R1N1W1J111C171E1S1I1");
+  lg_row("c1a1bUa7b1c2a1Y1I1E1S141E1917281D13141H1W1V1O1R3M1W1J13171B17z7FD111H1W1N1R1N1W1J111C171E1S1I1c1a1bWc5a1Y1I1G111S141E1B173D15111F1J1W1O2R2O2W1J12171B17z7GD111H1W1N1R1N1W1J111C171E1S1I1c1aXZ1Y2I1G1F1S2");
+  lg_row("21D1E19173C1B111B1H1Q1W1N1R3O1Q1W1H11171B17z7HD111H1W1N1R1N1W1J111C17241F1GWF2B111S341D1E1B17381D1A11131G1K1W1R1N1R3N1V2H111B27z7ID111H1W1N1R1N1W1J111C173412W314151D1E2D1B174B1D1411141G1J1W1V1N1R3O1N1");
+  lg_row("W1K1G111D17z7KD111H1W1N1R1N1W1J111C17391D1B1DTB376B1C1D1512111E1H1J1W2N1O1R3N1U1W1J1F111D17z7LD111H1W1N1R1N1W1J111C17bA1B2C1D1C1713112B1G1J1K1W2O2R3O1N1W1M1H13141D17z7MD111H1W1N1R1N1W1J111C17Z61514132");
+  lg_row("1341F1G1J1K1V1W1V1N1O1R3O1N1V1W1J1F111B27z7ND111H1W1N1R1N1W1J111C17ZB1E2F1G2H1J1K1M1W2V1O1N1O1R3O1N1V1W1K1G12131D17z7PD111H1W1N1R2U1L1KeM1V1W4U1N2O1R4N2V1W1K1H1C111B27uD17UD111H1W1N1R3V1WbV3U1R1O1N2O1");
+  lg_row("Q1R4O1N1U1W2K1H1E11151D17vD1E1417TD111H1W1N1R3Q1OeR7O1N2U1W2M1J1G1B11141D17w51E1F141917SD111H1W1N1RhQ1O3N2O1U1V1W2M1J1H1F1211161D1817w9141F231B17SD111H1W1N1RgU2V2W4M1K1J1H1F1311131B1C17zB131F1G121B17S");
+  lg_row("D111H1W1O1UfR1N1M1K2J2H1G1F1B11231B1D1B17z72B121G1I121B17T41FlE1B131133171C1D1B17z75B121I221B17U413k4171B1C1D1C1B17z79B121I1Y1E1517U81BkA17z7F51E1Y1P1F131B17z7z7UB131F1P1T1I1S1D17z7z7UD1S1I1Z1T1I1S1D1");
+  lg_row("7z7z7UD1S1I1T2P1F141917z7z7S9141F1P1T1P1T1I1S1D17z7z7SD1S1I1T1P2T1Y141917z7z7S9141Y1T1P101P1T1G121D17z7z7QD121G1T1P102P1T1Y121B17z7z7QB121Y1T1P103P1T1G1S1D17z7z7OD1S1G1T1P104P1T1Y141917z7z7O9141Y1T1P1");
+  lg_row("05P1T1I1S1E17z7z7ME1S1I1T1P107T1P1F131B17z7z7KB131F1P1T108P1T1Y14171917z7z7I917141Y1T1P109P1T1I1S1D17z7z7IE1S1I1T1P10BP1T1I1S1E17z7z7GE1S1I1T1P10CP1T2G1S1E17z7z7EE1S1G1T2P10DP1T101G1S1E17z7z7CE1S1G101");
+  lg_row("T1P10FP1T101G1S1D1917z7z7891D1S1G101T1P10HP1T2I1S171B17z7z76B171S1I1T2P10JP1T2I132E17z7z74E13141I1T2P10LP2T1Y1F1S191D17z7zD191S1F1Y1Z1P20OP1T1P1I141S1B1D17z7vD1B1S141I1P1T1P10RP1T2Y1G121S191D1917z7p91");
+  lg_row("D191S121G1Y1T2P10TP2T2Y1G141S141D2B17z7jB1D241S141G1Y1T2P20WP2T2Y1I1F1S23151B4917z7X91B2D1B15131S2F1I1Y1T2P20aP2T2P1I2F1E1233141517z7V51413123E1F1I2P1T2P20eP2T2Z1P1Y1I2G1F2E1D17z7TD1E1F2G1I2Y1P1T3P20L");
+);
+// reduction par moyenne, refaite seulement quand la taille change
+function lg_scale(d) local(x y sx sy x1 y1 x2 y2 r g b n p)
+(
+  gfx_dest = 1; gfx_setimgdim(1, d, d); gfx_a = 1; gfx_mode = 0;
+  y = 0;
+  loop(d,
+    y1 = floor(y*160/d); y2 = max(y1+1, floor((y+1)*160/d)); x = 0;
+    loop(d,
+      x1 = floor(x*160/d); x2 = max(x1+1, floor((x+1)*160/d));
+      r = 0; g = 0; b = 0; n = 0; sy = y1;
+      loop(y2-y1, sx = x1; loop(x2-x1, p = m_lp + m_lg[sy*160+sx]*3; r += p[0]; g += p[1]; b += p[2]; n += 255; sx += 1; ); sy += 1; );
+      gfx_x = x; gfx_y = y; gfx_setpixel(r/n, g/n, b/n);
+      x += 1;
+    );
+    y += 1;
+  );
+  gfx_dest = -1;
+);
+function logo(x y w) local(d iw ih)
+(
+  !lg_n ? lg_load();
+  d = max(8, floor(w*sc+0.5));
+  gfx_getimgdim(1, iw, ih);
+  iw != d ? lg_scale(d);
+  gfx_a = 1; gfx_mode = 0;
+  gfx_blit(1, 1, 0, 0, 0, d, d, cx_(x), cy_(y), d, d);
+);
+// ================================================================ dessin
+!g_init ? ( g_init = 1; m_fk = 20000; g_drag = 0; g_down = 0; );
+g_mx = (mouse_x-g_ox)/sc; g_my = (mouse_y-g_oy)/sc;
+g_click = (mouse_cap&1) && !(g_cap&1); g_rclick = (mouse_cap&2) && !(g_cap&2);
+g_lclick = 0;
+g_learn && g_click && !(g_my < 80 && g_mx < 978) ? ( g_lclick = 1; g_click = 0; );
+!(mouse_cap&1) ? ( g_drag = 0; g_down ? ( push(g_down, 0); g_down = 0; ); );
+g_cap = mouse_cap;
+led_in ? ( g_tin = time_precise(); led_in = 0; );
+led_out ? ( g_tout = time_precise(); led_out = 0; );
+
+green(); gfx_rect(0,0,gfx_w,gfx_h);
+
+// --- en-tete
+logo(28, 20, 52);
+ink(); txt("FretChord", 92, 20, 150, 52, 36, 0, 0);
+rbox(252, 20, 404, 52, 8);
+i_ = 0;
+loop(4,
+  i_ == ui_view ? ( hot(); rbox(256+i_*99, 24, 99, 44, 5); ink(); ) : ivory();
+  txt(i_==0 ? "Play" : i_==1 ? "Types" : i_==2 ? "Variations" : "Edit", 258+i_*99, 24, 95, 44, 15, 1, 1);
+  clicked(256+i_*99, 20, 99, 52) ? push(80+i_, 1);
+  i_ += 1;
+);
+sprintf(#gs, "Controller: %s", ctl_mode==0 ? "Akai Fire" : ctl_mode==1 ? "MIDI keyboard" : "8x8 pads");
+btn(664, 20, 196, 52, #gs, 15, 0, 1) ? (
+  sprintf(#mn, "%sAkai Fire|%sMIDI keyboard|%s8x8 pads||%sFire pad colors and screen|%sLow brightness|%sMedium brightness|%sHigh brightness|Resend display to Fire||Restore default MIDI assignments||%sConnect to Fire directly|#%s",
+    ctl_mode==0 ? "!" : "", ctl_mode==1 ? "!" : "", ctl_mode==2 ? "!" : "", fire_on ? "!" : "",
+    fire_bri<45 ? "!" : "", fire_bri>=45 && fire_bri<80 ? "!" : "", fire_bri>=80 ? "!" : "", fire_direct ? "!" : "",
+    !fire_direct ? "Off: the Fire goes through your host" : vst_in && vst_out ? "Fire connected" : vst_in || vst_out ? "Fire partly connected: port in use elsewhere" : "Fire not found, or in use by another program");
+  gfx_x = cx_(664); gfx_y = cy_(72); r_ = gfx_showmenu(#mn);
+  r_ >= 1 && r_ <= 3 ? ( ctl_mode = r_-1; slider_automate(ctl_mode); );
+  r_ == 4 ? ( fire_on = !fire_on; slider_automate(fire_on); );
+  r_ >= 5 && r_ <= 7 ? ( fire_bri = r_==5 ? 30 : r_==6 ? 60 : 100; slider_automate(fire_bri); );
+  r_ == 8 ? push(77,1); r_ == 9 ? push(76,1);
+  r_ == 10 ? ( fire_direct = !fire_direct; slider_automate(fire_direct); );
+);
+btn(870, 20, 104, 52, "MIDI Learn", 15, g_learn ? 3 : 0, g_learn ? 0 : 1) ? ( g_learn = !g_learn; push(2000,1); );
+menu_note(984, 20, 84, 52, 62);
+btn(984, 20, 84, 52, "Panic", 15, 0, 1) ? push(62,1);
+g_now = time_precise();
+g_now-g_tin < 0.15 ? gfx_set(0.85,0.25,0.12,1) : gfx_set(0.078,0.129,0.110,0.35);
+gfx_circle(cx_(1092), cy_(46), floor(6*sc), 1, 1);
+g_now-g_tout < 0.15 ? gfx_set(0.85,0.25,0.12,1) : gfx_set(0.078,0.129,0.110,0.35);
+gfx_circle(cx_(1176), cy_(46), floor(6*sc), 1, 1);
+ink(); txt("MIDI in", 1104, 36, 60, 20, 14, 1, 0); txt("MIDI out", 1188, 36, 66, 20, 14, 1, 0);
+
+// --- manche
+gfx_set(0.129,0.106,0.098,1); rbox(28,90,836,480,10);
+ui_view != 3 ? ( gfx_set(0.176,0.145,0.133,1); rbox(28,90,836,240,10); box(28,310,836,20); );
+i_ = 0;
+loop(6,
+  y_ = 90+i_*80;
+  gfx_set(0.725,0.698,0.643,1); box(28, y_+40-(i_+1)/2, 836, i_+1);
+  ivory(); box(146, y_, 8, 80);
+  j_ = 1; loop(4, gfx_set(0.553,0.522,0.467,1); box(154+j_*142-3, y_, 3, 80); j_ += 1; );
+  j_ = 0;
+  loop(6,
+    x_ = j_==0 ? 35 : 154+(j_-1)*142+17; w_ = 104;
+    b_ = 0;                                          // 1 = actif
+    ui_view == 3 ? (
+      s_g = 5-i_; f_ = j_==0 ? 0 : edit_pos+j_-1;
+      b_ = m_edf[s_g] == f_;
+      l_ = m_nn[(m_open[s_g]+f_)%12]; c_ = b_ ? 3 : 5; fn_ = 1000+s_g*100+f_;
+    ) : i_ < 3 ? (
+      k_g = i_*6+j_; fn_ = 21+k_g;
+      l_ = m_tn[m_asg[k_g]]; b_ = k_g == type_pad && sel_type < 100; c_ = b_ ? 3 : 2;
+    ) : (
+      k_g = (i_-3)*6+j_; fn_ = 1+k_g; b_ = k_g == root_pad; c_ = b_ ? 3 : 1;
+      p_ = m_padpc[k_g]; l_ = m_nn[p_];
+      p_==1 ? l_ = "C#  Db" : p_==3 ? l_ = "D#  Eb" : p_==6 ? l_ = "F#  Gb" : p_==8 ? l_ = "G#  Ab" : p_==10 ? l_ = "A#  Bb";
+    );
+    r_ = j_==0 ? 8 : 29;
+    b_ || play_fn == fn_ ? ( gfx_set(1,1,1,1); rbox(x_-2, y_+9, w_+4, 62, r_+2); );
+    learn_fn == fn_ && ui_view != 3 ? gfx_set(1,1,1,1) : color(c_); rbox(x_, y_+11, w_, 58, r_);
+    sm_ = (ui_view==2 && i_<3) || (g_learn && ui_view!=3);
+    c_ == 5 ? ivory() : ink();
+    txt(l_, x_+8, y_+(sm_ ? 8 : 11), w_-16, sm_ ? 44 : 58, 25, 0, 1);
+    g_learn && ui_view != 3 ? (
+      n_l = has_note(fn_); n_l >= 0 ? sprintf(#gs, "Note %d", n_l) : strcpy(#gs, "No note");
+      txt(learn_fn == fn_ ? "..." : #gs, x_+8, y_+46, w_-16, 18, 13, 1, 1);
+    ) : ui_view == 2 && i_ < 3 ? (
+      sprintf(#gs, "%d / %d", m_var[sel_root*24+m_asg[k_g]]+1, m_vn[sel_root*24+m_asg[k_g]]);
+      txt(#gs, x_+8, y_+46, w_-16, 18, 13, 1, 1);
+    );
+    clicked(x_-10, y_, w_+20, 80) ? press(fn_);
+    ui_view != 3 ? menu_note(x_-10, y_, w_+20, 80, fn_);
+    j_ += 1;
+  );
+  i_ += 1;
+);
+
+// --- ligne sous le manche
+learn_fn > 0 || learn_p > 0 ? (
+  hot(); rbox(28,580,836,44,8); ink();
+  txt(learn_fn > 0 ? "MIDI learn: play a note or hit a pad on your controller. Click here to cancel."
+                   : "MIDI learn: turn a knob on your controller. Click here to cancel.", 44, 580, 804, 44, 16, 1, 1);
+  g_lclick && inb(28,580,836,44) ? ( g_lclick = 0; push(2000,1); );
+  clicked(28,580,836,44) ? push(2000,1);
+) : g_learn ? (
+  ink(); rbox(28,580,836,44,8); ivory();
+  txt(ui_view == 3 ? "MIDI Learn: go back to the Play view to assign your controller."
+                   : "MIDI Learn: click a pad, a button or a slider here, then play it on your controller.", 44, 580, 804, 44, 16, 1, 1);
+) : (
+  ui_view == 3 ? (
+    btn(35,580,40,44,"<",20,0,1) ? push(59,1);
+    ink(); txt("Fret", 77, 580, 46, 44, 14, 1, 1);
+    btn(125,580,40,44,">",20,0,1) ? push(60,1);
+  ) : ( ink(); txt("Open strings", 28, 580, 126, 44, 14, 1, 1); );
+  ink(); j_ = 0;
+  loop(5, sprintf(#gs, "%d", (ui_view==3 ? edit_pos : 1)+j_); txt(#gs, 154+j_*142+17, 580, 104, 44, 20, 0, 1); j_ += 1; );
+);
+
+// --- panneau de droite
+ink(); rbox(884,90,368,534,10);
+ui_view == 1 ? (
+  ivory(); sprintf(#gs, "Type for pad “%s”", m_tn[m_asg[type_pad]]); txt(#gs, 908, 108, 320, 34, 24, 0, 0);
+  green(); txt("Select a green pad, then its new type.", 908, 142, 320, 22, 14, 1, 0);
+  k_ui = 0;
+  loop(24,
+    x_ = 908+(k_ui%4)*81; y_ = 178+floor(k_ui/4)*62;
+    m_asg[type_pad] == k_ui ? hot() : k_ui < 18 ? slate() : gfx_set(0.26,0.36,0.42,1);
+    rbox(x_,y_,75,54,6);
+    m_asg[type_pad] == k_ui ? ink() : ivory(); txt(m_tn[k_ui], x_+5, y_, 65, 54, 20, 0, 1);
+    clicked(x_,y_,75,54) ? press(110+k_ui);
+    k_ui += 1;
+  );
+  btn(908, 562, 320, 44, "Restore the 18 default types", 15, 1, 0) ? push(75,1);
+) : ui_view == 2 ? (
+  g_name(#gn); ivory(); txt(#gn, 908, 104, 320, 44, 38, 0, 0);
+  sel_type < 100 ? (
+    green(); txt("The selected variation is saved for this chord.", 908, 150, 320, 22, 14, 1, 0);
+    n_ = m_vn[sel_root*24+sel_type]; k_ui = 0;
+    loop(n_,
+      x_ = 908+(k_ui%2)*164; y_ = 186+floor(k_ui/2)*(n_ > 4 ? 142 : 208); h_g = n_ > 4 ? 134 : 200;
+      p_ = m_vt+(sel_root*24+sel_type)*30+k_ui*6;
+      m_var[sel_root*24+sel_type] == k_ui ? ( hot(); rbox(x_-3,y_-3,162,h_g+6,9); );
+      slate(); rbox(x_,y_,156,h_g,7);
+      g_case(p_, #gs); ivory(); txt(#gs, x_+8, y_+6, 140, 24, 14, 1, 1);
+      diagram(p_, x_+8, y_+42, 140, h_g-74, 0);
+      clicked(x_,y_,156,h_g) ? press(90+k_ui);
+      k_ui += 1;
+    );
+  ) : ( green(); txt("USR chords have no variations.", 908, 150, 320, 22, 14, 1, 0); );
+) : (
+  g_name(#gn); ivory(); txt(#gn, 908, 104, 200, 92, 84, 0, 0);
+  ui_view == 3 ? sprintf(#gs, "USR %d", usr_slot+1)
+  : sel_type < 100 ? sprintf(#gs, "Variation %d / %d", m_var[sel_root*24+sel_type]+1, m_vn[sel_root*24+sel_type]) : strcpy(#gs, "User chord");
+  green(); txt(#gs, 1108, 112, 120, 22, 15, 1, 2);
+  g_case(m_dsp, #gs); txt(#gs, 1108, 136, 120, 22, 15, 1, 2);
+  diagram(m_dsp, 908, 218, 320, 150, 1);
+  green(); txt("Notes sent", 908, 412, 320, 20, 14, 1, 0);
+  ivory(); j_ = 0;
+  loop(6,
+    m_dsp[j_] > NO ? ( v_ = m_open[j_]+m_dsp[j_]+12*octave; sprintf(#gs, "%s%d", m_nn[v_%12], floor(v_/12)-1); ) : strcpy(#gs, "-");
+    txt(#gs, 908+j_*54, 434, 50, 30, 23, 0, 0); j_ += 1;
+  );
+  ui_view == 0 ? (
+    menu_note(908,478,48,46,57); menu_note(1180,478,48,46,58);
+    btn(908,478,48,46,"<",20,4,1) ? push(57,1);
+    btn(964,478,208,46,"Play chord",16,1,0) ? press(74);
+    btn(1180,478,48,46,">",20,4,1) ? push(58,1);
+    k_ui = 0;
+    loop(4,
+      sprintf(#gs, "USR %d", k_ui+1); x_ = 908+k_ui*81;
+      f_ = g_usrfull(k_ui);
+      sel_type == 100+k_ui ? hot() : slate(); rbox(x_,536,77,46,6);
+      sel_type == 100+k_ui ? ink() : f_ ? ivory() : gfx_set(0.56,0.64,0.60,1);
+      txt(#gs, x_+4, 536, 69, 46, 15, 1, 1);
+      menu_note(x_,536,77,46,51+k_ui);
+      clicked(x_,536,77,46) ? press(51+k_ui);
+      k_ui += 1;
+    );
+    green(); txt("User chords: create them in the Edit view", 908, 588, 320, 22, 13, 1, 1);
+  ) : (
+    k_ui = 0;
+    loop(4,
+      sprintf(#gs, g_usrfull(k_ui) ? "USR %d" : "%d empty", k_ui+1);
+      btn(908+k_ui*81, 478, 77, 42, #gs, 14, usr_slot==k_ui ? 3 : 4, usr_slot==k_ui ? 0 : 1) ? push(85+k_ui,1);
+      k_ui += 1;
+    );
+    sprintf(#gs, g_now-saved_t < 1.5 && saved_t > 0 ? "Saved to USR %d" : "Save to USR %d", usr_slot+1);
+    btn(908,528,320,42,#gs,16,1,0) ? push(71,1);
+    btn(908,578,157,36,"Listen",14,4,1) ? press(73);
+    btn(1071,578,157,36,"Clear all",14,4,1) ? push(72,1);
+  );
+);
+
+// --- reglages
+ink(); box(28,642,1224,2);
+txt("Strum",28,656,285,26,22,0,0); txt("Attack",341,656,285,26,22,0,0);
+txt("Hold",654,656,285,26,22,0,0); txt("Output",967,656,150,26,22,0,0);
+r_ = seg(28,690,285,3,strum_dir,"Down","Up","Alternate",""); r_ >= 0 ? ( strum_dir = r_; slider_automate(strum_dir); );
+r_ = seg(341,690,285,4,accent,"Normal","Acc. 1","Acc. 2","Acc. 3"); r_ >= 0 ? ( accent = r_; slider_automate(accent); );
+r_ = seg(654,690,285,3,hold_mode,"Normal","Tenuto","Staccato",""); r_ >= 0 ? ( hold_mode = r_; slider_automate(hold_mode); );
+r_ = seg(967,690,285,2,out_mode,"1 channel","1 per string","",""); r_ >= 0 ? ( out_mode = r_; slider_automate(out_mode); );
+sprintf(#gs, "%d ms", strum_ms); r_ = knob(1,28,748,285,"String delay",#gs,0,100,strum_ms); r_ != strum_ms ? ( strum_ms = r_; slider_automate(strum_ms); );
+sprintf(#gs, "%d", vel_base); r_ = knob(2,341,748,285,"Velocity",#gs,1,127,vel_base); r_ != vel_base ? ( vel_base = r_; slider_automate(vel_base); );
+sprintf(#gs, "%d %%", dur_pct); r_ = knob(3,654,748,285,"Staccato length",#gs,5,200,dur_pct); r_ != dur_pct ? ( dur_pct = r_; slider_automate(dur_pct); );
+sprintf(#gs, octave ? "%+d" : "0", octave); r_ = knob(4,967,748,285,"Octave",#gs,-1,1,octave); r_ != octave ? ( octave = r_; slider_automate(octave); );
+out_mode ? sprintf(#gs, "Channels %d to %d", out_chan, min(16,out_chan+5)) : sprintf(#gs, "Channel %d", out_chan);
+btn(1112,654,140,30,#gs,14,0,1) ? (
+  strcpy(#mn, ""); k_ui = 1;
+  loop(out_mode ? 11 : 16, sprintf(#gs, "%s%d%s", k_ui==out_chan ? "!" : "", k_ui, k_ui < (out_mode ? 11 : 16) ? "|" : ""); strcat(#mn, #gs); k_ui += 1; );
+  gfx_x = cx_(1112); gfx_y = cy_(684); r_ = gfx_showmenu(#mn); r_ > 0 ? ( out_chan = r_; slider_automate(out_chan); );
+);
+
+// clic droit dans les segments : apprentissage des fonctions
+menu_note(28,690,95,44,41); menu_note(123,690,95,44,42); menu_note(218,690,95,44,47);
+menu_note(412,690,71,44,43); menu_note(483,690,71,44,44);
+menu_note(749,690,95,44,45); menu_note(844,690,95,44,46);
+
+ui_dirty ? ( ui_dirty = 0; sliderchange(-1); );      // point d'annulation : le projet est marque modifie
+

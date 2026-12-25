@@ -1,0 +1,649 @@
+desc:FretChord - MIDI guitar chords (Akai Fire, keyboard, 8x8 pads)
+version: 1.2
+// FretChord : joue des accords de guitare a partir de deux gestes, la fondamentale puis le type.
+// A placer AVANT l'instrument, sur la meme piste. Mode d'emploi : FretChord-LISEZMOI.md
+//
+// Police de l'ecran du Fire : "classic 5x7", (c) 2012 Adafruit Industries, licence BSD.
+//   Redistribution and use in source and binary forms, with or without modification, are permitted
+//   provided that this copyright notice, this condition and the following disclaimer are retained.
+//   THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT ANY EXPRESS OR IMPLIED WARRANTY OR LIABILITY.
+// Protocole SysEx du Fire : non documente par Akai, d'apres les articles de Paul Curtis (blog SEGGER).
+
+slider1:strum_dir=0<0,2,1{Down,Up,Alternate}>-Strum: direction
+slider2:strum_ms=18<0,100,1>-Strum: string delay (ms)
+slider3:accent=0<0,3,1{Normal,Accent 1,Accent 2,Accent 3}>-Attack: accent
+slider4:vel_base=96<1,127,1>-Attack: velocity
+slider5:hold_mode=0<0,2,1{Normal,Tenuto,Staccato}>-Hold: mode
+slider6:dur_pct=50<5,200,1>-Hold: staccato length (% of a quarter note)
+slider7:out_mode=0<0,1,1{1 channel,1 per string}>-Output: channels
+slider8:octave=0<-1,1,1>-Output: octave
+slider9:out_chan=1<1,16,1>-Output: channel (or first channel)
+slider10:ctl_mode=0<0,2,1{Akai Fire,MIDI keyboard,8x8 pads}>-Controller
+slider11:fire_on=1<0,1,1{No,Yes}>-Fire: pad colors and screen
+slider12:fire_thr=80<1,127,1>-Fire: hard hit threshold
+slider13:fire_bus=2<2,16,1>-Fire: feedback MIDI bus
+slider14:fire_bri=60<10,100,1>-Fire: brightness (%)
+
+in_pin:none
+out_pin:none
+options:gfx_hz=30 no_meter
+
+@init
+ext_noinit = 1;      // ne pas couper les notes au demarrage du transport
+ext_midi_bus = 1;    // le retour vers le Fire sort sur un bus separe
+
+// ---------------------------------------------------------------- memoire
+NO = -99;            // corde muette
+m_open = 0;          // 6 cordes a vide, du grave a l'aigu
+m_shape = 100;       // formes deplacables [3 familles][24 types][6 cordes]
+m_font = 600;        // police 5x7
+m_vt = 1200;         // voicings calcules [12][24][5][6]
+m_vn = 10000;        // nombre de variations [12][24]
+m_var = 10400;       // variation choisie [12][24]        (sauvegarde)
+m_asg = 10700;       // type affecte a chaque pad [18]    (sauvegarde)
+m_usr = 10800;       // accords utilisateur [12][4][6]    (sauvegarde)
+m_mapn = 11200;      // note recue -> fonction [128]      (sauvegarde)
+m_mapc = 11400;      // CC recu -> reglage [128]          (sauvegarde)
+m_padpc = 11600;     // hauteur de chaque pad de fondamentale [18]
+m_cnt = 11700;       // notes actives [16][128]
+m_pon = 14000;       // depart prevu, par corde (-1 = rien)
+m_pnote = 14010; m_pvel = 14020; m_poff = 14030;
+m_sact = 14040;      // corde qui sonne
+m_snote = 14050; m_sch = 14060; m_soff = 14070;
+m_q = 14100;         // file des clics de l'interface [64][2]
+m_held = 14300;      // fondamentales tenues [18]
+m_ftime = 14330;     // heure d'appui des pads de fonction [64]
+m_fold = 14400;      // valeur a restaurer si le pad etait maintenu [64]
+m_led = 14500; m_ledp = 14700;  // couleurs du Fire, voulues / envoyees
+m_ol = 15000;        // ecran du Fire
+m_sx = 17000;        // tampon SysEx
+m_edf = 19000;       // accord en cours d'edition [6]
+m_cur = 19010;       // dernier accord joue [6]
+m_dsp = 19020;       // accord affiche [6]
+m_rx = 19100;        // tampon de reception
+m_tn = 19200;        // noms des types [24]
+m_nn = 19230;        // noms des notes [12]
+m_dn = 19250;        // noms des degres [12]
+m_pn = 19270;        // noms des reglages
+
+m_open[0]=40; m_open[1]=45; m_open[2]=50; m_open[3]=55; m_open[4]=59; m_open[5]=64;
+
+//@TYPES@
+m_nn[0]="C"; m_nn[1]="C#"; m_nn[2]="D"; m_nn[3]="D#"; m_nn[4]="E"; m_nn[5]="F";
+m_nn[6]="F#"; m_nn[7]="G"; m_nn[8]="G#"; m_nn[9]="A"; m_nn[10]="A#"; m_nn[11]="B";
+m_dn[0]="R"; m_dn[1]="b9"; m_dn[2]="9"; m_dn[3]="b3"; m_dn[4]="3"; m_dn[5]="4";
+m_dn[6]="b5"; m_dn[7]="5"; m_dn[8]="#5"; m_dn[9]="6"; m_dn[10]="b7"; m_dn[11]="7";
+m_pn[1]="Strum"; m_pn[2]="Velocity"; m_pn[3]="Length"; m_pn[4]="Octave"; m_pn[5]="Variation";
+
+// pads de fondamentale : corde D (D a G), corde A (A a D), corde E grave (E a A)
+i = 0; loop(6, m_padpc[i] = 2+i; m_padpc[6+i] = (9+i)%12; m_padpc[12+i] = 4+i; i += 1; );
+
+// ---------------------------------------------------------------- police
+function f5(a b c d e) local(k v j)
+(
+  k = 0;
+  loop(5,
+    v = k==0 ? a : k==1 ? b : k==2 ? c : k==3 ? d : e;
+    j = 0; loop(5, m_font[f_n*5+j] = v % 128; v = floor(v/128); j += 1; );
+    f_n += 1; k += 1;
+  );
+);
+f_n = 0;
+//@FONT@
+
+// ---------------------------------------------------------------- table des voicings
+// Une ligne = une forme. Frettes relatives a la fondamentale, du Mi grave au Mi aigu. NO = muette.
+function shp(fam typ a b c d e f) local(p)
+(
+  p = m_shape + (fam*24+typ)*6;
+  p[0]=a; p[1]=b; p[2]=c; p[3]=d; p[4]=e; p[5]=f;
+);
+//@SHAPES@
+
+// ajoute un voicing, classe par position sur le manche
+function vt_pos(p) local(j r)
+( r = 99; j = 0; loop(6, p[j] > NO ? r = min(r, p[j]); j += 1; ); r; );
+
+function vt_add(rt typ a b c d e f) local(p n q j same dup t k)
+(
+  p = m_vt + (rt*24+typ)*30;
+  n = m_vn[rt*24+typ];
+  q = p + n*6;
+  q[0]=a; q[1]=b; q[2]=c; q[3]=d; q[4]=e; q[5]=f;
+  dup = 0; k = 0;
+  loop(n, same = 1; j = 0; loop(6, p[k*6+j] != q[j] ? same = 0; j += 1; ); same ? dup = 1; k += 1; );
+  !dup && n < 5 ? (
+    k = n;
+    while (k > 0 && vt_pos(p+k*6) < vt_pos(p+(k-1)*6)) (
+      j = 0; loop(6, t = p[k*6+j]; p[k*6+j] = p[(k-1)*6+j]; p[(k-1)*6+j] = t; j += 1; );
+      k -= 1;
+    );
+    m_vn[rt*24+typ] = n+1;
+  );
+);
+
+function vt_build() local(rt typ fam p base lo j has)
+(
+  memset(m_vn, 0, 288);
+  //@OPEN@
+  rt = 0;
+  loop(12, typ = 0;
+    loop(24, fam = 0;
+      loop(3,
+        p = m_shape + (fam*24+typ)*6;
+        base = (rt - (fam==0 ? 4 : fam==1 ? 9 : 2) + 12) % 12;
+        lo = 0; has = 0; j = 0;
+        loop(6, p[j] > NO ? ( lo = min(lo, p[j]); has = 1; ); j += 1; );
+        base + lo < 0 ? base += 12;
+        has ? vt_add(rt, typ,
+          p[0]>NO ? p[0]+base : NO, p[1]>NO ? p[1]+base : NO, p[2]>NO ? p[2]+base : NO,
+          p[3]>NO ? p[3]+base : NO, p[4]>NO ? p[4]+base : NO, p[5]>NO ? p[5]+base : NO);
+        fam += 1;
+      );
+      typ += 1;
+    );
+    rt += 1;
+  );
+);
+vt_build();
+
+// ---------------------------------------------------------------- affectations MIDI
+// Fonctions : 1-18 fondamentales, 21-38 types, 41 bas, 42 haut, 43 accent 1, 44 accent 2, 45 tenuto,
+// 46 staccato, 47 alterne, 51-54 USR, 55/56 octave -/+, 57/58 variation -/+, 59/60 frette -/+,
+// 61 edition, 62 panique, 63 touche ignoree.
+function map_load(mode) local(j r)
+(
+  memset(m_mapn, 0, 128); memset(m_mapc, 0, 128);
+  mode == 0 ? (                                      // Akai Fire
+    j = 16; loop(102, m_mapn[j] = 63; j += 1; );     // boutons et bagues : ignores par defaut
+    j = 0;
+    loop(6,
+      m_mapn[54+j] = 41+j;
+      m_mapn[70+j] = 1+j;   m_mapn[86+j] = 7+j;   m_mapn[102+j] = 13+j;
+      m_mapn[80+j] = 21+j;  m_mapn[96+j] = 27+j;  m_mapn[112+j] = 33+j;
+      m_mapn[64+j] = 51+j;                           // USR 1-4, octave -/+
+      j += 1;
+    );
+    m_mapn[77]=57; m_mapn[78]=58; m_mapn[93]=59; m_mapn[94]=60; m_mapn[109]=61;
+    m_mapn[34]=57; m_mapn[35]=58;                    // GRID gauche / droite
+    m_mapn[32]=59; m_mapn[31]=60;                    // PATTERN bas / haut
+    m_mapn[52]=62;                                   // STOP
+    m_mapc[16]=17; m_mapc[17]=18; m_mapc[18]=19; m_mapc[19]=20; m_mapc[118]=21;  // +16 = relatif
+  ) : mode == 1 ? (                                  // clavier : C1-B1 puis C2-F3
+    j = 0; loop(18, m_mapn[36+j] = 21+j; j += 1; );
+    j = 17; loop(18, m_mapn[24+m_padpc[j]%12] = 1+j; j -= 1; );
+  ) : (                                              // pads 8x8, 36 = coin bas gauche
+    j = 36; loop(64, m_mapn[j] = 63; j += 1; );
+    r = 0;
+    loop(6, j = 0;
+      loop(6, m_mapn[36+r*8+j] = r < 3 ? 13-r*6+j : 33-(r-3)*6+j; j += 1; );
+      r += 1;
+    );
+    m_mapn[42]=57; m_mapn[43]=58; m_mapn[50]=55; m_mapn[51]=56; m_mapn[58]=41; m_mapn[59]=42;
+    m_mapn[66]=43; m_mapn[67]=44; m_mapn[74]=45; m_mapn[75]=46; m_mapn[82]=47; m_mapn[83]=62;
+    j = 0; loop(4, m_mapn[84+j] = 51+j; j += 1; );
+  );
+  map_mode = mode;
+);
+
+// ---------------------------------------------------------------- etat initial (une seule fois)
+!inited ? (
+  inited = 1;
+  memset(m_var, 0, 288);
+  i = 0; loop(18, m_asg[i] = i; i += 1; );
+  i = 0; loop(288, m_usr[i] = NO; i += 1; );
+  i = 0; loop(6, m_edf[i] = NO; m_pon[i] = -1; i += 1; );
+  sel_root = 9; root_pad = 17; sel_type = 7; type_pad = 7;   // Am7
+  usr_slot = 0; ui_view = 0; edit_pos = 5; t_abs = 0;
+  map_load(ctl_mode);
+  fire_full = 1;
+);
+
+// ================================================================ moteur (contexte audio)
+function a_on(ofs ch note vel) local(c)
+(
+  c = m_cnt + ch*128 + note;
+  midi_bus = 0;
+  c[0] > 0 ? midisend(ofs, $x80+ch, note, 0);        // meme note sur deux cordes : on la refrappe
+  c[0] += 1;
+  midisend(ofs, $x90+ch, note, vel);
+  led_out = 1;
+);
+function a_off(ofs ch note) local(c)
+(
+  c = m_cnt + ch*128 + note;
+  c[0] > 0 ? ( c[0] -= 1; c[0] == 0 ? ( midi_bus = 0; midisend(ofs, $x80+ch, note, 0); ); );
+);
+
+// joue tout ce qui est prevu avant t_lim ; a egalite, les fins passent avant les departs
+function a_flush(t_lim) local(s best bt kind ofs)
+(
+  while (
+    kind = 0; bt = t_lim;
+    s = 0; loop(6, m_sact[s] && m_soff[s] >= 0 && m_soff[s] < bt ? ( bt = m_soff[s]; best = s; kind = 1; ); s += 1; );
+    s = 0; loop(6, m_pon[s] >= 0 && m_pon[s] < bt ? ( bt = m_pon[s]; best = s; kind = 2; ); s += 1; );
+    kind ? (
+      ofs = max(0, min(samplesblock-1, floor(bt - t_abs)));
+      m_sact[best] ? ( a_off(ofs, m_sch[best], m_snote[best]); m_sact[best] = 0; );
+      kind == 2 ? (
+        m_snote[best] = m_pnote[best];
+        m_sch[best] = out_mode ? min(15, out_chan-1 + 5-best) : out_chan-1;
+        a_on(ofs, m_sch[best], m_snote[best], m_pvel[best]);
+        m_sact[best] = 1; m_soff[best] = m_poff[best]; m_pon[best] = -1;
+      );
+    );
+    kind;
+  );
+);
+
+function a_stop(t) local(s)     // annule le strum en cours, puis relache
+( s = 0; loop(6, m_pon[s] = -1; m_sact[s] ? m_soff[s] = t; s += 1; ); );
+
+function a_release(t) local(s)  // relachement : le strum entame va au bout
+(
+  s = 0;
+  loop(6,
+    m_pon[s] >= 0 ? m_poff[s] = m_pon[s] + srate*0.06;
+    m_sact[s] && (m_soff[s] < 0 || m_soff[s] > t) ? m_soff[s] = t;
+    s += 1;
+  );
+);
+
+function a_panic(t) local(c n ofs)
+(
+  ofs = max(0, min(samplesblock-1, floor(t - t_abs)));
+  s_ = 0; loop(6, m_pon[s_] = -1; m_sact[s_] = 0; s_ += 1; );
+  midi_bus = 0;
+  c = 0;
+  loop(16, n = 0;
+    loop(128, m_cnt[c*128+n] > 0 ? ( midisend(ofs, $x80+c, n, 0); m_cnt[c*128+n] = 0; ); n += 1; );
+    c += 1;
+  );
+  c = out_chan-1; loop(out_mode ? 6 : 1, c < 16 ? midisend(ofs, $xB0+c, 123, 0); c += 1; );
+  play_fn = 0; memset(m_held, 0, 18);
+);
+
+function a_frets(dst) local(p)  // frettes de l'accord selectionne
+(
+  p = sel_type >= 100 ? m_usr + (sel_root*4 + sel_type-100)*6
+                      : m_vt + (sel_root*24+sel_type)*30 + m_var[sel_root*24+sel_type]*6;
+  memcpy(dst, p, 6);
+);
+
+function a_vel(vin hard) local(v ac)
+(
+  ac = accent;
+  hard && ac == 0 ? ac = 1;
+  v = vel_base * vin;
+  ac == 1 ? v += 25 : ac == 2 ? v *= 0.7 : ac == 3 ? v *= 0.5;
+  max(1, min(127, floor(v+0.5)));
+);
+
+function a_strum(t vel) local(s k n up gap)
+(
+  a_stop(t);
+  up = strum_dir == 1 ? 1 : strum_dir == 2 ? alt_up : 0;
+  strum_dir == 2 ? alt_up = !alt_up;
+  gap = strum_ms * srate * 0.001;
+  k = 0; n = 0;
+  loop(6,
+    s = up ? 5-k : k;
+    m_cur[s] > NO ? (
+      m_pnote[s] = max(0, min(127, m_open[s] + m_cur[s] + 12*octave));
+      m_pvel[s] = vel;
+      m_pon[s] = t + n*gap;
+      m_poff[s] = hold_mode == 2 ? m_pon[s] + max(64, dur_pct*0.01 * srate*60/max(20,tempo)) : -1;
+      n += 1;
+    );
+    k += 1;
+  );
+  strum_up_now = up;
+);
+
+function a_play(fn t vel) ( a_frets(m_cur); a_strum(t, vel); play_fn = fn; );
+
+function a_popup(p) ( pop_p = p; pop_t = time_precise(); );
+
+function a_var(d) local(n k)
+(
+  sel_type >= 100 ? (
+    usr_slot = (sel_type - 100 + d + 4) % 4; sel_type = 100 + usr_slot;
+  ) : (
+    k = sel_root*24+sel_type; n = max(1, m_vn[k]);
+    m_var[k] = (m_var[k] + d + n) % n;
+    ui_dirty = 1;
+  );
+);
+
+function a_param(p d)
+(
+  p == 1 ? ( strum_ms = max(0, min(100, strum_ms + d)); sliderchange(strum_ms); );
+  p == 2 ? ( vel_base = max(1, min(127, vel_base + d)); sliderchange(vel_base); );
+  p == 3 ? ( dur_pct = max(5, min(200, dur_pct + d*2)); sliderchange(dur_pct); );
+  p == 4 ? ( octave = max(-1, min(1, octave + d)); sliderchange(octave); );
+  p == 5 ? a_var(d);
+  a_popup(p);
+);
+function a_param_abs(p x) local(n)
+(
+  p == 1 ? ( strum_ms = floor(x*100/127+0.5); sliderchange(strum_ms); );
+  p == 2 ? ( vel_base = max(1, x); sliderchange(vel_base); );
+  p == 3 ? ( dur_pct = floor(5+x*195/127+0.5); sliderchange(dur_pct); );
+  p == 4 ? ( octave = x < 43 ? -1 : x > 84 ? 1 : 0; sliderchange(octave); );
+  p == 5 && sel_type < 100 ? (
+    n = max(1, m_vn[sel_root*24+sel_type]);
+    m_var[sel_root*24+sel_type] = min(n-1, floor(x*n/128)); ui_dirty = 1;
+  );
+  a_popup(p);
+);
+
+function a_edit_load() local(j any p)
+(
+  p = m_usr + (sel_root*4+usr_slot)*6; any = 0;
+  j = 0; loop(6, p[j] > NO ? any = 1; j += 1; );
+  any ? memcpy(m_edf, p, 6);
+  edit_lo = 99; j = 0; loop(6, m_edf[j] > 0 ? edit_lo = min(edit_lo, m_edf[j]); j += 1; );
+  edit_lo < 99 ? edit_pos = max(1, min(11, edit_lo));
+);
+function a_view(v)
+(
+  v == 3 && ui_view != 3 ? (
+    sel_type >= 100 ? usr_slot = sel_type - 100;
+    a_frets(m_edf); a_edit_load();                   // un emplacement vide part de l'accord affiche
+  );
+  ui_view = v;
+);
+
+function a_setacc(bit fn) ( m_fold[fn-40] = accent; accent = accent ~ bit; sliderchange(accent); );
+function a_sethold(v fn) ( m_fold[fn-40] = hold_mode; hold_mode = hold_mode == v ? 0 : v; sliderchange(hold_mode); );
+
+function a_press(fn t vel) local(j)
+(
+  fn >= 1 && fn <= 18 ? (
+    held_n += 1; m_held[fn-1] = held_n;
+    root_pad = fn-1; sel_root = m_padpc[root_pad];
+    ui_view == 3 ? a_edit_load();
+  ) : fn >= 21 && fn <= 38 ? (
+    type_pad = fn-21; sel_type = m_asg[type_pad];
+    a_play(fn, t, vel);
+  ) : fn == 41 || fn == 42 ? (
+    m_ftime[fn-40] = time_precise();
+    strum_dir = m_ftime[(fn==41 ? 42 : 41)-40] > 0 ? 2 : fn-41;   // les deux ensemble : alterne
+    sliderchange(strum_dir);
+  ) : fn == 47 ? ( strum_dir = strum_dir == 2 ? 0 : 2; sliderchange(strum_dir);
+  ) : fn >= 43 && fn <= 46 ? (
+    m_ftime[fn-40] = time_precise();
+    fn == 43 ? a_setacc(1, fn) : fn == 44 ? a_setacc(2, fn) : fn == 45 ? a_sethold(1, fn) : a_sethold(2, fn);
+  ) : fn >= 51 && fn <= 54 ? (
+    usr_slot = fn-51; sel_type = 100+usr_slot;
+    ui_view == 3 ? a_edit_load();
+    a_play(fn, t, vel);
+  ) : fn == 55 || fn == 56 ? a_param(4, fn == 55 ? -1 : 1)
+    : fn == 57 || fn == 58 ? a_param(5, fn == 57 ? -1 : 1)
+    : fn == 59 || fn == 60 ? edit_pos = max(1, min(11, edit_pos + (fn == 59 ? -1 : 1)))
+    : fn == 61 ? a_view(ui_view == 3 ? 0 : 3)
+    : fn == 62 ? a_panic(t)
+  // --- commandes de l'interface seulement
+    : fn == 71 ? ( memcpy(m_usr + (sel_root*4+usr_slot)*6, m_edf, 6); sel_type = 100+usr_slot; ui_dirty = 1; saved_t = time_precise(); )
+    : fn == 72 ? ( j = 0; loop(6, m_edf[j] = NO; j += 1; ); )
+    : fn == 73 ? ( memcpy(m_cur, m_edf, 6); a_strum(t, vel); play_fn = fn; )
+    : fn == 74 ? a_play(fn, t, vel)
+    : fn == 75 ? ( j = 0; loop(18, m_asg[j] = j; j += 1; ); ui_dirty = 1; )
+    : fn == 76 ? ( map_load(ctl_mode); ui_dirty = 1; )
+    : fn == 77 ? fire_full = 1
+    : fn >= 80 && fn <= 83 ? a_view(fn-80)
+    : fn >= 85 && fn <= 88 ? ( usr_slot = fn-85; a_edit_load(); )
+    : fn >= 90 && fn <= 95 ? ( sel_type < 100 ? ( m_var[sel_root*24+sel_type] = fn-90; ui_dirty = 1; a_play(fn, t, vel); ); )
+    : fn >= 110 && fn <= 133 ? ( m_asg[type_pad] = fn-110; sel_type = fn-110; ui_dirty = 1; a_play(fn, t, vel); )
+    : fn >= 1000 && fn < 2000 ? (                    // manche : 1000 + corde*100 + frette
+      j = floor((fn-1000)/100); fn = (fn-1000) % 100;
+      m_edf[j] == fn ? m_edf[j] = NO : (
+        m_edf[j] = fn;
+        k_ = 0; loop(6, m_cur[k_] = NO; k_ += 1; ); m_cur[j] = fn;
+        a_strum(t, vel); play_fn = 1000;
+      );
+    )
+    : fn >= 2000 && fn < 3000 ? ( learn_fn = fn-2000; learn_p = 0; )
+    : fn >= 3000 && fn < 4000 ? ( learn_p = fn-3000; learn_fn = 0; )
+    : fn >= 4000 && fn < 5000 ? ( j = 0; loop(128, m_mapn[j] == fn-4000 ? m_mapn[j] = 0; j += 1; ); ui_dirty = 1; )
+    : fn >= 5000 && fn < 6000 ? ( j = 0; loop(128, (m_mapc[j]&15) == fn-5000 ? m_mapc[j] = 0; j += 1; ); ui_dirty = 1; );
+);
+
+function a_unpress(fn t) local(j best)
+(
+  fn >= 1 && fn <= 18 ? (
+    m_held[fn-1] = 0;
+    best = -1; j = 0; loop(18, m_held[j] > 0 && (best < 0 || m_held[j] > m_held[best]) ? best = j; j += 1; );
+    best >= 0 ? ( root_pad = best; sel_root = m_padpc[best]; );
+  ) : fn == 41 || fn == 42 ? m_ftime[fn-40] = 0
+  : fn >= 43 && fn <= 46 ? (                         // appui long = temporaire, appui bref = bascule
+    m_ftime[fn-40] > 0 && time_precise() - m_ftime[fn-40] > 0.35 ? (
+      fn < 45 ? ( accent = m_fold[fn-40]; sliderchange(accent); )
+              : ( hold_mode = m_fold[fn-40]; sliderchange(hold_mode); );
+    );
+    m_ftime[fn-40] = 0;
+  ) : (
+    fn >= 1000 && fn < 2000 ? fn = 1000;
+    fn == play_fn ? ( hold_mode == 0 || fn == 1000 ? a_release(t); play_fn = 0; );
+  );
+);
+
+// ================================================================ Akai Fire
+function led(i r g b) ( i *= 3; m_led[i] = r; m_led[i+1] = g; m_led[i+2] = b; );
+
+function fire_leds() local(i fn p on j any)
+(
+  i = 0;
+  loop(64,
+    fn = m_mapn[54+i];
+    fn >= 1 && fn <= 18 ? (
+      fn-1 == root_pad ? led(i,127,32,2) : led(i,46,38,22);
+    ) : fn >= 21 && fn <= 38 ? (
+      fn == play_fn ? led(i,127,90,60) : fn-21 == type_pad && sel_type < 100 ? led(i,127,32,2) : led(i,4,48,22);
+    ) : fn >= 51 && fn <= 54 ? (
+      p = m_usr + (sel_root*4+fn-51)*6; any = 0; j = 0; loop(6, p[j] > NO ? any = 1; j += 1; );
+      sel_type == 100+fn-51 ? led(i,127,32,2) : any ? led(i,6,30,110) : led(i,2,5,18);
+    ) : fn >= 41 && fn <= 62 ? (
+      on = fn == 41 ? strum_dir != 1 : fn == 42 ? strum_dir != 0 : fn == 43 ? accent&1 : fn == 44 ? accent&2
+         : fn == 45 ? hold_mode == 1 : fn == 46 ? hold_mode == 2 : fn == 47 ? strum_dir == 2
+         : fn == 55 ? octave < 0 : fn == 56 ? octave > 0 : fn == 61 ? ui_view == 3 : 0;
+      on ? led(i,120,70,0) : (fn == 59 || fn == 60) && ui_view != 3 ? led(i,0,0,0) : led(i,14,14,18);
+    ) : led(i,0,0,0);
+    i += 1;
+  );
+);
+
+function sx_head(cmd len)
+( m_sx[0]=$xF0; m_sx[1]=$x47; m_sx[2]=$x7F; m_sx[3]=$x43; m_sx[4]=cmd; m_sx[5]=len>>7; m_sx[6]=len&127; );
+
+function fire_send_leds(full off) local(i n k p)
+(
+  n = 0; i = 0; k = off ? 0 : fire_bri*0.01;
+  loop(64,
+    p = i*3;
+    off ? ( m_led[p]=0; m_led[p+1]=0; m_led[p+2]=0; );
+    full || m_led[p] != m_ledp[p] || m_led[p+1] != m_ledp[p+1] || m_led[p+2] != m_ledp[p+2] ? (
+      m_sx[7+n] = i; m_sx[8+n] = floor(m_led[p]*k); m_sx[9+n] = floor(m_led[p+1]*k); m_sx[10+n] = floor(m_led[p+2]*k);
+      n += 4;
+      m_ledp[p]=m_led[p]; m_ledp[p+1]=m_led[p+1]; m_ledp[p+2]=m_led[p+2];
+    );
+    i += 1;
+  );
+  n ? ( sx_head($x65, n); m_sx[7+n] = $xF7; midi_bus = fire_bus-1; midisend_buf(samplesblock-1, m_sx, n+8); );
+);
+
+// Ecran 128 x 64 : 7 pixels par octet, colonnes de 8 pixels entrelacees
+//@BITS@
+function ol_plot(x y) local(xx r p)
+(
+  x >= 0 && x < 128 && y >= 0 && y < 64 ? (
+    xx = x + 128*floor(y/8);
+    r = m_bit[(y%8)*7 + xx%7];
+    p = m_ol + floor(xx/7)*8 + floor(r/7);
+    p[0] = p[0] | (1 << (r%7));
+  );
+);
+function ol_text(str x y sc) local(k c g col row)
+(
+  k = 0;
+  loop(strlen(str),
+    c = str_getchar(str, k, 'cu') - 32;
+    c >= 0 && c < 95 ? (
+      col = 0;
+      loop(5, g = m_font[c*5+col]; row = 0;
+        loop(8, g & (1<<row) ? (
+            ol_i = 0; loop(sc, ol_j = 0; loop(sc, ol_plot(x+col*sc+ol_i, y+row*sc+ol_j); ol_j += 1; ); ol_i += 1; );
+          ); row += 1; );
+        col += 1;
+      );
+    );
+    x += 6*sc; k += 1;
+  );
+);
+function ol_big(str y maxsc) local(sc)
+( sc = max(1, min(maxsc, floor(129/(strlen(str)*6)))); ol_text(str, 0, y + (maxsc-sc)*4, sc); );
+
+function a_name(dst)
+(
+  strcpy(dst, m_nn[sel_root]);
+  sel_type >= 100 ? sprintf(dst, "%s USR%d", m_nn[sel_root], sel_type-99) : sel_type > 0 ? strcat(dst, m_tn[sel_type]);
+);
+
+function a_case(p dst) local(j lo op)
+(
+  lo = 99; op = 0; j = 0;
+  loop(6, p[j] == 0 ? op = 1; p[j] > 0 ? lo = min(lo, p[j]); j += 1; );
+  lo == 99 && !op ? strcpy(dst, "Empty") : op ? strcpy(dst, "Open") : sprintf(dst, "Fret %d", lo);
+);
+
+function fire_screen() local(j n)
+(
+  memset(m_ol, 0, 1171);
+  time_precise() - pop_t < 1.2 && pop_p > 0 && pop_p < 5 ? (
+    ol_text(m_pn[pop_p], 0, 2, 2);
+    pop_p == 1 ? sprintf(#ol, "%d ms", strum_ms) : pop_p == 2 ? sprintf(#ol, "%d", vel_base)
+      : pop_p == 3 ? sprintf(#ol, "%d %%", dur_pct) : sprintf(#ol, "%+d", octave);
+    ol_big(#ol, 28, 4);
+  ) : (
+    a_name(#ol); ol_big(#ol, 0, 4);
+    a_case(m_dsp, #ol2);
+    sel_type < 100 ? sprintf(#ol, "%s  Var %d/%d", #ol2, m_var[sel_root*24+sel_type]+1, m_vn[sel_root*24+sel_type])
+                   : strcpy(#ol, #ol2);
+    ui_view == 3 ? sprintf(#ol, "Edit USR %d", usr_slot+1);
+    ol_text(#ol, 0, 36, 1);
+    strcpy(#ol, ""); j = 0;
+    loop(6, m_dsp[j] > NO ? (
+        n = m_open[j]+m_dsp[j]+12*octave;
+        sprintf(#ol2, "%s%d", m_nn[n%12], floor(n/12)-1); strcat(#ol, #ol2);
+        m_dsp[5] > NO && j < 5 ? strcat(#ol, " ");
+      ); j += 1; );
+    ol_text(#ol, 0, 46, 1);
+    sprintf(#ol, "%s %dms  v%d", strum_dir == 0 ? "Down" : strum_dir == 1 ? "Up" : "Alt", strum_ms, vel_base);
+    ol_text(#ol, 0, 56, 1);
+  );
+);
+function fire_send_screen()
+(
+  sx_head($x0E, 1175);
+  m_sx[7]=0; m_sx[8]=7; m_sx[9]=0; m_sx[10]=127;
+  memcpy(m_sx+11, m_ol, 1171);
+  m_sx[1182] = $xF7;
+  midi_bus = fire_bus-1; midisend_buf(samplesblock-1, m_sx, 1183);
+);
+function h_(v) ( fire_h = (fire_h*31 + v + 200) % 16777213; );
+
+function fire_update() local(now j full)
+(
+  now = time_precise();
+  fire_on && ctl_mode == 0 ? (
+    now - fire_t > 0.04 ? (
+      fire_t = now;
+      full = fire_full || !fire_was || now - fire_tf > 5 || fire_bri != fire_brip;   // renvoi complet regulier
+      full ? ( fire_tf = now; fire_brip = fire_bri; );
+      fire_leds(); fire_send_leds(full, 0);
+      fire_h = 7; h_(sel_root); h_(sel_type); h_(ui_view); h_(usr_slot); h_(strum_dir); h_(strum_ms); h_(vel_base);
+      h_(octave); h_(dur_pct); h_(now - pop_t < 1.2 ? pop_p : 0);
+      j = 0; loop(6, h_(m_dsp[j]); j += 1; );
+      full || (fire_h != fire_hp && now - fire_ts > 0.09) ? (
+        fire_hp = fire_h; fire_ts = now; fire_screen(); fire_send_screen();
+      );
+      fire_full = 0; fire_was = 1;
+    );
+  ) : fire_was ? (
+    fire_send_leds(1, 1); memset(m_ol, 0, 1171); fire_send_screen(); fire_was = 0;
+  );
+);
+
+@slider
+ctl_mode = max(0, min(2, ctl_mode));
+
+@block
+ctl_mode != map_mode ? ( map_load(ctl_mode); fire_full = 1; );
+
+// arret du transport ou sortie du tenuto : on relache
+(play_was & 1) && !(play_state & 1) ? a_stop(t_abs);
+play_was = play_state;
+hold_mode != hold_was ? ( hold_mode == 0 && play_fn == 0 ? a_stop(t_abs); hold_was = hold_mode; );
+
+// clics de l'interface
+while (q_r != q_w) (
+  q_i = q_r & 63;
+  m_q[q_i*2+1] ? a_press(m_q[q_i*2], t_abs, a_vel(1, 0)) : a_unpress(m_q[q_i*2], t_abs);
+  q_r += 1;
+);
+
+// messages MIDI
+while ((rx_len = midirecv_buf(rx_ofs, m_rx, 64)) > 0) (
+  rx_bus = midi_bus;
+  rx_t = t_abs + max(0, rx_ofs);
+  a_flush(rx_t);
+  rx_st = m_rx[0] & $xF0; rx_pass = 1;
+  rx_bus == 0 && rx_len <= 3 ? (
+    rx_st == $x90 && m_rx[2] > 0 ? (
+      led_in = 1;
+      learn_fn > 0 ? (
+        rx_i = 0; loop(128, m_mapn[rx_i] == learn_fn ? m_mapn[rx_i] = 0; rx_i += 1; );
+        m_mapn[m_rx[1]] = learn_fn; learn_fn = 0; ui_dirty = 1; rx_pass = 0;
+      ) : m_mapn[m_rx[1]] > 0 ? (
+        rx_pass = 0;
+        ctl_mode == 0 ? a_press(m_mapn[m_rx[1]], rx_t, a_vel(1, m_rx[2] >= fire_thr))
+                      : a_press(m_mapn[m_rx[1]], rx_t, a_vel(m_rx[2]/100, 0));
+      );
+    ) : rx_st == $x80 || rx_st == $x90 ? (
+      m_mapn[m_rx[1]] > 0 ? ( rx_pass = 0; a_unpress(m_mapn[m_rx[1]], rx_t); );
+    ) : rx_st == $xB0 ? (
+      led_in = 1;
+      m_rx[1] == 120 || m_rx[1] == 123 ? a_panic(rx_t)
+      : learn_p > 0 ? ( m_mapc[m_rx[1]] = learn_p; learn_p = 0; ui_dirty = 1; rx_pass = 0; )
+      : m_mapc[m_rx[1]] > 0 ? (
+        rx_pass = 0;
+        rx_p = m_mapc[m_rx[1]] & 15;
+        m_mapc[m_rx[1]] & 16 ? (
+          rx_d = m_rx[2] < 64 ? m_rx[2] : m_rx[2]-128;
+          rx_p >= 4 ? (                              // octave et variation : 4 crans par pas
+            rx_p != acc_p || rx_d*acc_d < 0 ? acc_d = 0;
+            acc_p = rx_p; acc_d += rx_d;
+            abs(acc_d) >= 4 ? ( a_param(rx_p, sign(acc_d)); acc_d = 0; );
+          ) : a_param(rx_p, rx_d);
+        ) : a_param_abs(rx_p, m_rx[2]);
+      );
+    );
+  );
+  rx_pass ? ( midi_bus = rx_bus; midisend_buf(rx_ofs, m_rx, rx_len); );
+);
+a_flush(t_abs + samplesblock);
+t_abs += samplesblock;
+
+ui_view == 3 ? memcpy(m_dsp, m_edf, 6) : a_frets(m_dsp);
+fire_update();
+midi_bus = 0;
+
+@serialize
+sv = 1;
+file_var(0, sv);
+file_var(0, sel_root); file_var(0, root_pad); file_var(0, sel_type); file_var(0, type_pad);
+file_var(0, usr_slot); file_var(0, edit_pos); file_var(0, map_mode);
+file_mem(0, m_var, 288); file_mem(0, m_asg, 18); file_mem(0, m_usr, 288);
+file_mem(0, m_mapn, 128); file_mem(0, m_mapc, 128);
+
+//@GFX@
