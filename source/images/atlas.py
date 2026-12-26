@@ -26,8 +26,20 @@ JS=r'''async K=>{
  g.fillStyle='rgba(255,255,255,.2)';rr(12,141,56,38,6);g.fill();rr(92,141,100,53,6);g.fill();
  for(let i=3;i;i--){g.fillStyle='rgba(255,255,255,.13)';g.beginPath();g.arc(230,160,5*(1+.45*i),0,7);g.fill()}g.fillStyle='#fff';g.beginPath();g.arc(230,160,5,0,7);g.fill();
  for(let i=0;i<=10;i++){const a=(135+27*i)*Math.PI/180,d=58;for(const[p,w]of[[.28,6],[1,2.4]]){g.strokeStyle=`rgba(255,255,255,${p})`;g.lineWidth=w;g.beginPath();g.moveTo(400+Math.cos(a)*d*.68,120+Math.sin(a)*d*.68);g.lineTo(400+Math.cos(a)*d*.82,120+Math.sin(a)*d*.82);g.stroke()}}
- const out={['caps'+K]:caps.toDataURL(),['mask'+K]:mask.toDataURL()};
+ // faces allumees de l'aluminium clair : plus de couleur
+ g.fillStyle='rgba(255,255,255,.5)';rr(12,191,56,38,6);g.fill();rr(212,179,100,53,6);g.fill();
+ const keys=mk(1000,130);g.translate(0,-500);n9(IM.keyL,20,520,60,44,KEY);n9(IM.keydL,130,520,60,44,KEY);n9(IM.padL,240,520,104,60,KEY);
+ for(let i=0;i<=10;i++){const a=(135+27*i)*Math.PI/180,d=58;g.strokeStyle='#6f7177';g.lineWidth=2.2;g.beginPath();g.moveTo(860+Math.cos(a)*d*.68,570+Math.sin(a)*d*.68);g.lineTo(860+Math.cos(a)*d*.82,570+Math.sin(a)*d*.82);g.stroke()}
+ const out={['keys'+K+'l']:keys.toDataURL(),['caps'+K]:caps.toDataURL(),['mask'+K]:mask.toDataURL()};
  if(K==1){const S=196,c=document.createElement('canvas');c.width=c.height=S*8;const q=c.getContext('2d');q.imageSmoothingQuality='high';for(let i=0;i<61;i++)q.drawImage(IM.film,0,256*i,256,256,(i%8)*S,(i>>3)*S,S,S);out.knob=c.toDataURL();
+  { // encodeur clair : 61 positions, repere noir (skinKnobCap de HEXADECA)
+   const e=document.createElement('canvas');e.width=e.height=S*8;const q=e.getContext('2d'),d=S*52/116;q.imageSmoothingQuality='high';q.strokeStyle='#101114';q.lineWidth=3.2*d/52;
+   for(let i=0;i<61;i++){const x=(i%8)*S,y=(i>>3)*S;q.drawImage(IM.knobL,x,y,S,S);const a=(-135+4.5*i)*Math.PI/180,c=d*28/52*.66,X=x+S/2,Y=y+S/2-d*28/52*.17,u=Math.sin(a),v=-Math.cos(a);q.beginPath();q.moveTo(X+u*c*.34,Y+v*c*.34);q.lineTo(X+u*c*.9,Y+v*c*.9);q.stroke()}out.knobl=e.toDataURL()}
+  { // aluminium brosse clair (brush de HEXADECA)
+   const e=document.createElement('canvas');e.width=2664;e.height=1715;const q=e.getContext('2d');q.fillStyle='#b6b8bb';q.fillRect(0,0,2664,1715);let s=16;const r=()=>(s=(s*48271)%2147483647)/2147483647,t=k=>{const v=r()-.5;q.fillStyle=`rgba(${v>0?'255,255,255':'0,0,0'},${Math.abs(v)*k})`};
+   for(let y=0;y<1715;y+=1.6){t(.15);q.fillRect(0,y,2664,1.6);for(let i=0;i<6;i++){const l=80+r()*520,x=-l/2+r()*2664;t(.16);q.fillRect(x,y,l,1.2)}}
+   const G=q.createLinearGradient(0,0,0,1372);G.addColorStop(0,'rgba(255,255,255,.09)');G.addColorStop(1,'rgba(255,255,255,0)');q.fillStyle=G;q.fillRect(0,0,2664,1715);
+   const f=document.createElement('canvas');f.width=1600;f.height=1030;const h=f.getContext('2d');h.imageSmoothingQuality='high';h.drawImage(e,0,0,1600,1030);out.panell=f.toDataURL()}
   const b=document.createElement('canvas');b.width=1600;b.height=1030;const r=b.getContext('2d');r.imageSmoothingQuality='high';r.drawImage(IM.bg,0,0,2664,1715,0,0,1600,1030);out.panel=b.toDataURL()}
  return out}'''
 with P() as p:
@@ -36,4 +48,4 @@ with P() as p:
  for K in(1,2):
   for k,v in g.evaluate(JS,K).items(): open(f'fretchord_{k}.png','wb').write(base64.b64decode(v.split(',')[1]))
 from PIL import Image
-im=Image.open('fretchord_panel.png').convert('RGB');im.save('fretchord_panel.png')
+for n in('panel','panell'):Image.open(f'fretchord_{n}.png').convert('RGB').save(f'fretchord_{n}.png')

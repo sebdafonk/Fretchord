@@ -34,7 +34,7 @@ function screen(x,y,w,h){n9(IM.bez,x,y,w,h,BEZ,1.35);g.fillStyle=GL;rr(x+9,y+9,w
 function field(x,y,w,h,l,v){g.save();g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=8;g.shadowOffsetY=2;g.fillStyle=GL;rr(x,y,w,h,5);g.fill();g.restore();g.strokeStyle='#3e4046';g.lineWidth=1;rr(x+.5,y+.5,w-1,h-1,5);g.stroke();
  T(l,x+10,y+h/2,12.5,A,'left','B',600);T(v,x+w-10,y+h/2,15,LAB,'right')}
 window.draw=async o=>{
- if(!IM.key){await Promise.all([load('key','facade/hw_key.png'),load('keyd','facade/hw_key_down.png'),load('pad','facade/hw_pad.png'),load('bez','facade/hw_bezel.png'),load('scr','facade/hw_screw.png'),load('film','facade/knob_filmstrip_61x256.png'),load('bg','facade/panel_brushed_2664x1780.png'),load('logo','logos/dafonk_icon.svg'),load('wl','pack-bois/2x/wood_cheek_left.png'),load('wr','pack-bois/2x/wood_cheek_right.png')]);
+ if(!IM.key){await Promise.all([load('key','facade/hw_key.png'),load('keyd','facade/hw_key_down.png'),load('pad','facade/hw_pad.png'),load('bez','facade/hw_bezel.png'),load('scr','facade/hw_screw.png'),load('film','facade/knob_filmstrip_61x256.png'),load('bg','facade/panel_brushed_2664x1780.png'),load('logo','logos/dafonk_icon.svg'),load('keyL','facade/hw_key_light.png'),load('keydL','facade/hw_key_down_light.png'),load('padL','facade/hw_pad_light.png'),load('knobL','facade/hw_knob_light.png')]);
  await Promise.all(['600 12px B','700 12px B','700 12px C'].map(f=>document.fonts.load(f)))}
  A=o.accent;GL=o.glass;const ed=o.view==3,wd=o.wood?58:0,cv=document.getElementById('c'),K=1.5;cv.width=(W+2*wd)*K;cv.height=H*K;g=cv.getContext('2d');g.imageSmoothingQuality='high';g.scale(K,K);
  g.drawImage(IM.bg,0,0,2664,1640,0,0,W+2*wd,H);

@@ -1,5 +1,5 @@
 desc:FretChord - MIDI guitar chords (Akai Fire, keyboard, 8x8 pads)
-version: 1.3
+version: 1.4
 // FretChord : joue des accords de guitare a partir de deux gestes, la fondamentale puis le type.
 // A placer AVANT l'instrument, sur la meme piste. Mode d'emploi : FretChord-LISEZMOI.md
 //
@@ -24,6 +24,7 @@ slider12:fire_thr=80<1,127,1>-Fire: hard hit threshold
 slider13:fire_bus=2<2,16,1>-Fire: feedback MIDI bus
 slider14:fire_bri=60<10,100,1>-Fire: brightness (%)
 slider15:skin_rgb=16755525<0,16777215,1>-Skin: colour (RGB)
+slider16:skin_light=0<0,1,1{Dark,Light}>-Skin: aluminium
 
 filename:0,fretchord_caps1.png
 filename:1,fretchord_caps2.png
@@ -45,6 +46,10 @@ filename:16,fretchord_man_en4.png
 filename:17,fretchord_man_en5.png
 filename:18,fretchord_man_en6.png
 filename:19,fretchord_man_en7.png
+filename:20,fretchord_keys1l.png
+filename:21,fretchord_keys2l.png
+filename:22,fretchord_knobl.png
+filename:23,fretchord_panell.png
 
 in_pin:none
 out_pin:none
@@ -791,7 +796,8 @@ file_mem(0, m_mapn, 128); file_mem(0, m_mapc, 128);
 @gfx 1024 660
 // ================================================================ interface (contexte graphique)
 // Images : 0/1 pieces 1x/2x, 2/3 masques blancs 1x/2x (teintes a la couleur du skin), 4 encodeur, 5 fond.
-// 10 = masques teintes, 11 = decor fixe garde en memoire.
+// 20/21 touches, pads et graduations de l'aluminium clair 1x/2x, 22 encodeur clair, 23 fond clair.
+// 110 = masques teintes, 111 = decor fixe garde en memoire, 112 = graduations allumees de l'aluminium clair.
 gfx_ext_retina == 0 ? gfx_ext_retina = 1;
 sc = max(0.3, min(gfx_w/1280, gfx_h/824));
 g_ox = floor((gfx_w - 1280*sc)/2); g_oy = floor((gfx_h - 824*sc)/2);
@@ -807,6 +813,14 @@ function color(c)   // 0 encre, 1 ivoire, 2 turquoise, 3 accent, 4 serigraphie, 
   : c==3 ? lite(0) : c==4 ? gfx_set(0.643,0.655,0.678,1) : c==5 ? lite(0.3) : c==6 ? gfx_set(1,0.42,0.47,1)
   : c==7 ? gfx_set(sf_r,sf_g,sf_b,1) : gfx_set(0.243,0.251,0.275,1);
 );
+// ce qui est ecrit sur le metal : noir sur l'aluminium clair, comme dans HEXADECA. 9 = touche inactive
+function mcolor(c)
+(
+  !skin_light ? color(c == 9 ? 4 : c)
+  : c==2 ? gfx_set(0.020,0.310,0.265,1) : c==3 ? gfx_set(lm_r*0.82,lm_g*0.82,lm_b*0.82,1) : c==4 ? gfx_set(0.149,0.157,0.173,1)
+  : c==6 ? gfx_set(0.690,0.086,0.150,1) : c==9 ? gfx_set(0.290,0.298,0.318,1) : gfx_set(0.063,0.067,0.078,1);
+);
+function mshade() ( skin_light ? gfx_set(1,1,1,0.5) : gfx_set(0,0,0,0.6); );
 function hsv_rgb(h s v) local(i f p q t)   // resultat : hr hg hb
 (
   h = (h - floor(h))*6; i = floor(h); f = h-i; p = v*(1-s); q = v*(1-s*f); t = v*(1-s*(1-f));
@@ -825,10 +839,12 @@ function skin_apply() local(c)
   rgb_hsv(floor(c/65536)/255, (floor(c/256)%256)/255, (c%256)/255);
   g_hv = max(hv, 0.55);                      // une couleur trop sombre serait illisible
   hsv_rgb(hh, hs, g_hv); ac_r = hr; ac_g = hg; ac_b = hb;
+  hsv_rgb(hh, hs, min(0.72, g_hv)); lm_r = hr; lm_g = hg; lm_b = hb;
   hsv_rgb(hh, hs*0.75, 0.085); sf_r = hr; sf_g = hg; sf_b = hb;
-  gfx_loadimg(10, im_mask);
-  gfx_dest = 10; gfx_a = 1; gfx_mode = 0;
+  gfx_loadimg(110, im_mask); gfx_loadimg(112, im_mask);
+  gfx_dest = 110; gfx_a = 1; gfx_mode = 0;
   gfx_muladdrect(0, 0, 520*im_k, 240*im_k, ac_r, ac_g, ac_b);
+  gfx_dest = 112; skin_light ? gfx_muladdrect(0, 0, 520*im_k, 240*im_k, lm_r, lm_g, lm_b) : gfx_muladdrect(0, 0, 520*im_k, 240*im_k, ac_r, ac_g, ac_b);
   gfx_dest = -1;
 );
 
@@ -865,9 +881,9 @@ function n9(im sx sy sw sh l t r b e x y w h) local(i j)
     j += 1;
   );
 );
-function cap_key(x y w h) ( n9(im_caps, 20,520,60,44, 14,10,16,22, 12, x,y,w,h); );
-function cap_down(x y w h) ( n9(im_caps, 130,520,60,44, 14,10,16,22, 12, x,y,w,h); );
-function cap_pad(x y) ( pic(im_caps, 226,510,134,92, x-14,y-10,134,92); );
+function cap_key(x y w h) ( n9(im_key, 20,520-im_ky,60,44, 14,10,16,22, 12, x,y,w,h); );
+function cap_down(x y w h) ( n9(im_key, 130,520-im_ky,60,44, 14,10,16,22, 12, x,y,w,h); );
+function cap_pad(x y) ( pic(im_key, 226,510-im_ky,134,92, x-14,y-10,134,92); );
 
 // polices : 16 emplacements reutilises par (police, taille)
 function font_(face size) local(key k found)
@@ -896,14 +912,14 @@ function clicked(x y w h) ( g_click && inb(x,y,w,h) ? ( g_click = 0; 1; ) : 0; )
 // touche : le capuchon au repos fait partie du decor garde en memoire
 function key_(x y w h str size on c) local(p)
 (
-  g_build ? ( gfx_dest = 11; cap_key(x,y,w,h); gfx_dest = -1; cap_key(x,y,w,h); );
+  g_build ? ( gfx_dest = 111; cap_key(x,y,w,h); gfx_dest = -1; cap_key(x,y,w,h); );
   p = (g_cap&1) && !g_pop && g_drag == 0 && inb(x,y,w,h);
-  on ? n9(10, 35,35,60,44, 30,30,30,30, 14, x,y,w,h);
+  on ? n9(110, 35,35,60,44, 30,30,30,30, 14, x,y,w,h);
   p ? cap_down(x,y,w,h) : on ? cap_key(x,y,w,h);
-  on ? n9(10, 10,140,60,44, 0,0,0,0, 12, x,y,w,h);
+  on ? n9(110, 10,skin_light ? 190 : 140,60,44, 0,0,0,0, 12, x,y,w,h);
   p = p ? 2 : 0;
-  gfx_set(0,0,0,0.6); txt(str, x+6, y+p+1, w-12, h-5, size, 1, 1);
-  color(on ? 5 : c); txt(str, x+6, y+p, w-12, h-5, size, 1, 1);
+  mshade(); txt(str, x+6, y+p+1, w-12, h-5, size, 1, 1);
+  mcolor(on ? 5 : c == 4 ? 9 : c); txt(str, x+6, y+p, w-12, h-5, size, 1, 1);
   clicked(x,y,w,h);
 );
 
@@ -974,10 +990,10 @@ function g_usrfull(s) local(p j r) ( p = m_usr+(sel_root*4+s)*6; r = 0; j = 0; l
 // ---------------------------------------------------------------- reglages du bas
 function bracket(x str) local(w)
 (
-  color(4); font_(1, 12*sc*1.2); gfx_measurestr(str, w, g_th); w = w/sc/2+10;
-  gfx_set(0.467,0.478,0.502,1);
+  font_(1, 12*sc*1.2); gfx_measurestr(str, w, g_th); w = w/sc/2+10;
+  skin_light ? gfx_set(0.290,0.298,0.322,1) : gfx_set(0.467,0.478,0.502,1);
   box(x,646,1,6); box(x+284,646,1,6); box(x,646,142.5-w,1); box(x+142.5+w,646,142.5-w,1);
-  color(1); txt(str, x+60, 636, 165, 20, 12, 1, 1);
+  mcolor(1); txt(str, x+60, 636, 165, 20, 12, 1, 1);
 );
 function seg(x n sel a b c d) local(k ww r)
 (
@@ -991,16 +1007,16 @@ function seg(x n sel a b c d) local(k ww r)
 function knob(id x w lab val lo hi cur) local(p v k n lit a f)
 (
   p = (cur-lo)/(hi-lo);
-  g_build ? ( gfx_dest = 11; pic(im_caps, 808,518,104,104, x-4,680,104,104); frame(x+106,740,w,34,5,8,7);
-              gfx_dest = -1; pic(im_caps, 808,518,104,104, x-4,680,104,104); frame(x+106,740,w,34,5,8,7); );
+  g_build ? ( gfx_dest = 111; pic(im_key, 808,518-im_ky,104,104, x-4,680,104,104); frame(x+106,740,w,34,5,8,7);
+              gfx_dest = -1; pic(im_key, 808,518-im_ky,104,104, x-4,680,104,104); frame(x+106,740,w,34,5,8,7); );
   n = floor(p*10+0.5); k = 0;
   loop(11,
     lit = lo < 0 ? ( n >= 5 ? k >= 5 && k <= n : k <= 5 && k >= n ) : k <= n;
-    lit ? ( a = (135+27*k)*$pi/180; pic(10, 392+cos(a)*43.5, 112+sin(a)*43.5, 16,16, x+40+cos(a)*43.5, 724+sin(a)*43.5, 16,16); );
+    lit ? ( a = (135+27*k)*$pi/180; pic(112, 392+cos(a)*43.5, 112+sin(a)*43.5, 16,16, x+40+cos(a)*43.5, 724+sin(a)*43.5, 16,16); );
     k += 1;
   );
   f = floor(p*60+0.5); gfx_a = 1;
-  gfx_blit(4, 1, 0, (f%8)*196, floor(f/8)*196, 196, 196, cx_(x-16.7), cy_(667.3), floor(129.4*sc+0.5), floor(129.4*sc+0.5));
+  gfx_blit(skin_light ? 22 : 4, 1, 0, (f%8)*196, floor(f/8)*196, 196, 196, cx_(x-16.7), cy_(667.3), floor(129.4*sc+0.5), floor(129.4*sc+0.5));
   color(3); txt(lab, x+116, 740, w*0.5-12, 34, 12.5, 1, 0); color(1); txt(val, x+108+w*0.5, 740, w*0.5-12, 34, 14, 1, 2);
   v = cur;
   clicked(x, 684, 96, 96) ? ( g_drag = id; g_dy = g_my; g_dv = cur; );
@@ -1015,7 +1031,7 @@ function skin_set(r g b) ( skin_rgb = floor(r*255+0.5)*65536 + floor(g*255+0.5)*
 function skin_name(k) ( k==0 ? "Violet" : k==1 ? "Amber" : k==2 ? "Blue" : k==3 ? "Green" : k==4 ? "Pink" : k==5 ? "Yellow" : "White"; );
 function skin_menu() local(k y c)
 (
-  gfx_set(0,0,0,0.4); box(819,80,218,319); frame(816,74,218,320,7,8,7);
+  gfx_set(0,0,0,0.4); box(819,80,218,361); frame(816,74,218,362,7,8,7);
   color(4); txt("SKIN", 832, 80, 180, 28, 12, 1, 0);
   k = 0;
   loop(8,
@@ -1034,7 +1050,11 @@ function skin_menu() local(k y c)
     );
     k += 1;
   );
-  g_click && !inb(816,74,218,320) ? ( g_pop = 0; g_click = 0; );
+  color(8); box(828,394,194,1);
+  inb(820,398,210,34) ? ( gfx_set(1,1,1,0.09); box(820,398,210,34); );
+  color(1); skin_light ? gfx_circle(cx_(836), cy_(415), floor(4*sc), 1, 1); txt("Light aluminium", 852, 398, 170, 34, 15, 1, 0);
+  clicked(820,398,210,34) ? ( skin_light = !skin_light; slider_automate(skin_light); g_pop = 0; );
+  g_click && !inb(816,74,218,362) ? ( g_pop = 0; g_click = 0; );
 );
 function skin_palette() local(k a b c d)
 (
@@ -1098,13 +1118,13 @@ function donate_view()
   g_init = 1; m_fk = 20000; m_n9 = 20100; m_skin = 20200; g_drag = 0; g_down = 0; g_pop = 0; g_lw = 0;
   m_skin[0]=$x9b6cff; m_skin[1]=$xffab45; m_skin[2]=$x4da3ff; m_skin[3]=$x8be04a; m_skin[4]=$xff5fa8; m_skin[5]=$xffd93d; m_skin[6]=$xe9e6de;
 );
-im_ok = 1; i_ = 0; loop(6, gfx_getimgdim(i_, w_, h_g); w_ < 1 ? im_ok = 0; i_ += 1; );
+im_ok = 1; i_ = 0; loop(10, gfx_getimgdim(i_ < 6 ? i_ : i_+14, w_, h_g); w_ < 1 ? im_ok = 0; i_ += 1; );
 !im_ok ? (
   gfx_set(0.11,0.11,0.12,1); gfx_rect(0,0,gfx_w,gfx_h);
   color(1); txt("FretChord images not found", 100, 340, 1080, 50, 34, 1, 1);
-  txt("Copy the 6 fretchord_*.png files next to the .jsfx file, then reload the plugin.", 100, 400, 1080, 40, 20, 1, 1);
+  txt("Copy all the fretchord_*.png files next to the .jsfx file, then reload the plugin.", 100, 400, 1080, 40, 20, 1, 1);
 ) : (
-im_k = sc > 1 ? 2 : 1; im_caps = im_k-1; im_mask = im_k+1;
+im_k = sc > 1 ? 2 : 1; im_caps = im_k-1; im_mask = im_k+1; im_key = skin_light ? im_k+19 : im_caps; im_ky = skin_light ? 500 : 0;
 g_mx = (mouse_x-g_ox)/sc; g_my = (mouse_y-g_oy)/sc;
 g_click = (mouse_cap&1) && !(g_cap&1); g_rclick = (mouse_cap&2) && !(g_cap&2);
 !(mouse_cap&1) ? ( g_drag = 0; g_down ? ( push(g_down, 0); g_down = 0; ); );
@@ -1114,12 +1134,12 @@ led_out ? ( g_tout = time_precise(); led_out = 0; );
 g_pck = g_click; g_pop ? ( g_click = 0; g_rclick = 0; );      // un menu ouvert capte les clics
 
 // --- decor fixe : redessine si la taille, la vue ou la couleur change
-g_build = g_lw != gfx_w || g_lh != gfx_h || g_lv != ui_view || g_lc != skin_rgb;
+g_build = g_lw != gfx_w || g_lh != gfx_h || g_lv != ui_view || g_lc != skin_rgb+skin_light*20000000;
 g_build ? (
-  g_lc != skin_rgb || g_lk != im_k ? ( skin_apply(); g_lk = im_k; );
-  g_lw = gfx_w; g_lh = gfx_h; g_lv = ui_view; g_lc = skin_rgb;
-  gfx_setimgdim(11, gfx_w, gfx_h); gfx_dest = 11; gfx_a = 1; gfx_mode = 0;
-  gfx_blit(5, 1, 0, 0, 0, 1600, 1030, 0, 0, gfx_w, gfx_h);
+  g_lc != skin_rgb+skin_light*20000000 || g_lk != im_k ? ( skin_apply(); g_lk = im_k; );
+  g_lw = gfx_w; g_lh = gfx_h; g_lv = ui_view; g_lc = skin_rgb+skin_light*20000000;
+  gfx_setimgdim(111, gfx_w, gfx_h); gfx_dest = 111; gfx_a = 1; gfx_mode = 0;
+  gfx_blit(skin_light ? 23 : 5, 1, 0, 0, 0, 1600, 1030, 0, 0, gfx_w, gfx_h);
   pic(im_caps, 0,0,856,500, 18,80,856,500);
   ui_view != 3 ? ( gfx_set(0.310,0.878,0.769,0.045); box(29,91,834,239); );
   i_ = 0; loop(4, pic(im_caps, 640,510,34,34, i_&1 ? 1248 : -2, i_&2 ? 792 : -2, 34,34); i_ += 1; );
@@ -1131,13 +1151,13 @@ g_build ? (
   color(7); rbox(893,99,350,h_g-18,7);
   gfx_dest = -1;
 );
-gfx_a = 1; gfx_mode = 2; gfx_blit(11, 1, 0, 0, 0, gfx_w, gfx_h, 0, 0, gfx_w, gfx_h); gfx_mode = 0;   // 2 : copie opaque
+gfx_a = 1; gfx_mode = 2; gfx_blit(111, 1, 0, 0, 0, gfx_w, gfx_h, 0, 0, gfx_w, gfx_h); gfx_mode = 0;   // 2 : copie opaque
 g_now = time_precise();
 
 // --- en-tete
 font_(0, 36*sc*1.2); gfx_measurestr("FretChord", tw_, g_th); g_ts = 36*min(1, 146*sc/max(1,tw_));
-color(1); txt("Fret", 94, 20, 150, 52, g_ts, 0, 0); gfx_measurestr("Fret", tw_, g_th);
-color(3); txt("Chord", 94+tw_/sc, 20, 150, 52, g_ts, 0, 0);
+mcolor(1); txt("Fret", 94, 20, 150, 52, g_ts, 0, 0); gfx_measurestr("Fret", tw_, g_th);
+mcolor(3); txt("Chord", 94+tw_/sc, 20, 150, 52, g_ts, 0, 0);
 i_ = 0;
 loop(4,
   key_(254+i_*103, 24, 95, 44, i_==0 ? "PLAY" : i_==1 ? "TYPES" : i_==2 ? "VARIATIONS" : "EDIT", 13, i_ == ui_view, 1) ? push(80+i_, 1);
@@ -1155,16 +1175,16 @@ key_(676, 24, 170, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CO
 );
 key_(854, 24, 66, 44, "SKIN", 13, 0, 1) ? ( g_pop = 1; g_pck = 0; );
 key_(928, 24, 72, 44, "PANIC", 13, 0, 6) ? push(62,1);
-g_now-g_tin < 0.15 ? pic(10, 216,146,28,28, 1016,20,28,28);
-g_now-g_tout < 0.15 ? pic(10, 216,146,28,28, 1016,42,28,28);
-color(4); txt("MIDI IN", 1042, 24, 57, 20, 12, 1, 0); txt("MIDI OUT", 1042, 46, 57, 20, 12, 1, 0);
+g_now-g_tin < 0.15 ? pic(110, 216,146,28,28, 1016,20,28,28);
+g_now-g_tout < 0.15 ? pic(110, 216,146,28,28, 1016,42,28,28);
+mcolor(4); txt("MIDI IN", 1042, 24, 57, 20, 12, 1, 0); txt("MIDI OUT", 1042, 46, 57, 20, 12, 1, 0);
 key_(1104, 24, 76, 44, "MANUAL", 13, g_pop == 3, 1) ? (
   gfx_x = cx_(1104); gfx_y = cy_(72); r_ = gfx_showmenu("English|Français");
   r_ > 0 ? ( g_man = r_ == 2 ? 6 : 13; g_pg = 0; g_pop = 3; g_pck = 0; );                    //@MANUAL@
 );
 key_(1188, 24, 56, 44, "", 13, g_pop == 4, 1) ? ( g_pop = 4; g_pck = 0; );                      //@DONATE@
 pic(im_caps, 700,600,28,26, 1202,30,28,26);
-color(4); txt("DONATE", 1180, 70, 72, 14, 9.5, 1, 1);
+mcolor(4); txt("DONATE", 1180, 70, 72, 14, 9.5, 1, 1);
 
 // --- manche
 i_ = 0;
@@ -1188,15 +1208,15 @@ loop(6,
     );
     g_build ? cap_pad(x_, y_+9);
     b_ || play_fn == fn_ ? (
-      pic(10, 135,5,164,120, x_-30, y_-21, 164, 120); cap_pad(x_, y_+9); pic(10, 90,140,104,60, x_, y_+9, 104, 60);
+      pic(110, 135,5,164,120, x_-30, y_-21, 164, 120); cap_pad(x_, y_+9); skin_light ? pic(110, 210,178,104,60, x_, y_+9, 104, 60) : pic(110, 90,140,104,60, x_, y_+9, 104, 60);
       c_ = 5;
     );
     g_ty = ui_view==2 && i_<3 ? y_+4 : y_+8;
-    gfx_set(0,0,0,0.7); txt(l_, x_+8, g_ty+1.5, w_-16, ui_view==2 && i_<3 ? 44 : 56, 24, 0, 1);
-    color(c_); txt(l_, x_+8, g_ty, w_-16, ui_view==2 && i_<3 ? 44 : 56, 24, 0, 1);
+    mshade(); txt(l_, x_+8, g_ty+1.5, w_-16, ui_view==2 && i_<3 ? 44 : 56, 24, 0, 1);
+    mcolor(c_ == 4 ? 9 : c_); txt(l_, x_+8, g_ty, w_-16, ui_view==2 && i_<3 ? 44 : 56, 24, 0, 1);
     ui_view == 2 && i_ < 3 ? (
       sprintf(#gs, "%d / %d", m_var[sel_root*24+m_asg[k_g]]+1, m_vn[sel_root*24+m_asg[k_g]]);
-      color(4); txt(#gs, x_+8, y_+41, w_-16, 18, 12, 1, 1);
+      mcolor(9); txt(#gs, x_+8, y_+41, w_-16, 18, 12, 1, 1);
     );
     clicked(x_-10, y_, w_+20, 80) ? press(fn_);
     ui_view != 3 ? menu_note(x_-10, y_, w_+20, 80, fn_);
@@ -1214,10 +1234,10 @@ learn_fn > 0 || learn_p > 0 ? (
 ) : (
   ui_view == 3 ? (
     key_(38,582,40,38,"<",18,0,1) ? push(59,1);
-    color(4); txt("FRET", 80, 580, 42, 40, 12, 1, 1);
+    mcolor(4); txt("FRET", 80, 580, 42, 40, 12, 1, 1);
     key_(124,582,40,38,">",18,0,1) ? push(60,1);
-  ) : ( color(4); txt("OPEN STRINGS", 28, 580, 118, 40, 12, 1, 1); );
-  color(1); j_ = 0;
+  ) : ( mcolor(4); txt("OPEN STRINGS", 28, 580, 118, 40, 12, 1, 1); );
+  mcolor(1); j_ = 0;
   loop(5, sprintf(#gs, "%d", (ui_view==3 ? edit_pos : 1)+j_); txt(#gs, 171+j_*142, 580, 104, 40, 19, 0, 1); j_ += 1; );
 );
 
@@ -1272,7 +1292,7 @@ ui_view == 1 ? (
       key_(x_,546,85,44,#gs,13, sel_type == 100+k_ui, g_usrfull(k_ui) ? 1 : 4) ? press(51+k_ui);
       k_ui += 1;
     );
-    color(4); txt("Create user chords in the Edit view", 908, 598, 320, 22, 12.5, 1, 1);
+    mcolor(4); txt("Create user chords in the Edit view", 908, 598, 320, 22, 12.5, 1, 1);
   ) : (
     k_ui = 0;
     loop(4,

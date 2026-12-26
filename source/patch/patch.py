@@ -24,7 +24,7 @@ d[o:o+7]=b'\xe8'+struct.pack('<i',sym['entry']-(site+5))+b'\x66\x90'
 for a in(0x218c2478d,0x218c24a9a,0x218c24e9d,0x218c4893f):                 # les 4 endroits qui donnent l'adresse de View::menu
     o=pe.get_offset_from_rva(a-b);assert d[o:o+3]==b'\x48\x8d\x05' and a+7+struct.unpack_from('<i',d,o+3)[0]==0x218c23010
     struct.pack_into('<i',d,o+3,sym['menu1']-(a+7))
-v=d.index(b'Instrument|Tools\x001.2.1\0')+17;d[v:v+5]=b'1.3.0'
+v=d.index(b'Instrument|Tools\x001.2.1\0')+17;d[v:v+5]=b'1.4.0'
 # l'ancien script n'est plus lu : on l'efface
 o=0x17e0e0;d[o:o+67571]=bytes(67571)
 q=pefile.PE(data=bytes(d));q.OPTIONAL_HEADER.CheckSum=q.generate_checksum()

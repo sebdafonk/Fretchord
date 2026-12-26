@@ -418,5 +418,5 @@ private:
 IPlugView* PLUGIN_API FretChord::createView(FIDString name) { return name && !strcmp(name, ViewType::kEditor) && fx ? new View(this) : nullptr; }
 
 BEGIN_FACTORY_DEF("DAFONK", "https://github.com/sebdafonk/Fretchord", "")
-DEF_CLASS2(INLINE_UID_FROM_FUID(kUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "FretChord", 0, "Instrument|Tools", "1.3.0", kVstVersionString, FretChord::createInstance)
+DEF_CLASS2(INLINE_UID_FROM_FUID(kUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "FretChord", 0, "Instrument|Tools", "1.4.0", kVstVersionString, FretChord::createInstance)
 END_FACTORY

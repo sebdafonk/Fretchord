@@ -22,23 +22,23 @@ r("      : learn_p > 0 ? (","""      : learn_p >= 32 ? (                        
       : learn_p > 0 ? (""")
 # --- interface
 r("@init\n","@init\nskin_rgb <= 0 ? skin_rgb = 16755525;   // ambre\n")
-r('sv = 1;\nfile_var(0, sv);','sv = 1 + skin_rgb;                     // meme taille qu\'avant : les projets de la 1.2 se rechargent\nfile_var(0, sv);\nskin_rgb = sv > 1.5 ? sv - 1 : 16755525;')
+r('sv = 1;\nfile_var(0, sv);','sv = (1 + skin_rgb)*(skin_light ? -1 : 1);   // negatif = aluminium clair ; meme taille qu\'avant : les projets de la 1.2 se rechargent\nfile_var(0, sv);\nskin_light = sv < 0; skin_rgb = abs(sv) > 1.5 ? abs(sv) - 1 : 16755525;')
 # --- images : lues dans Contents/Resources, chemin ecrit par le plugin au chargement
 r("// Images : 0/1","""function res_() (
 //@RES@
 );
 function load_(slot n) (
   res_();
-  strcat(#res, n==0 ? "caps1.png" : n==1 ? "caps2.png" : n==2 ? "mask1.png" : n==3 ? "mask2.png" : n==4 ? "knob.png" : "panel.png");
+  strcat(#res, n==0 ? "caps1.png" : n==1 ? "caps2.png" : n==2 ? "mask1.png" : n==3 ? "mask2.png" : n==4 ? "knob.png" : n==5 ? "panel.png" : n==20 ? "keys1l.png" : n==21 ? "keys2l.png" : n==22 ? "knobl.png" : "panell.png");
   gfx_loadimg(slot, #res);
 );
 // Images : 0/1""")
-r("gfx_loadimg(10, im_mask);","load_(10, im_mask);")
-r("im_ok = 1; i_ = 0; loop(6,","""gfx_getimgdim(5, w_, h_g);
-w_ < 1 && time_precise() > g_retry ? ( g_retry = time_precise()+2; i_ = 0; loop(6, load_(i_, i_); i_ += 1; ); g_lw = 0; g_lc = -1; );
-im_ok = 1; i_ = 0; loop(6,""")
-r('"Copy the 6 fretchord_*.png files next to the .jsfx file, then reload the plugin."','"Reinstall the whole FretChord.vst3 folder, including Contents/Resources."')
-r("slider_automate(skin_rgb)","ui_dirty = 1",2)
+r("gfx_loadimg(110, im_mask); gfx_loadimg(112, im_mask);","load_(110, im_mask); load_(112, im_mask);")
+r("im_ok = 1; i_ = 0; loop(10,","""gfx_getimgdim(5, w_, h_g);
+w_ < 1 && time_precise() > g_retry ? ( g_retry = time_precise()+2; i_ = 0; loop(10, load_(i_ < 6 ? i_ : i_+14, i_ < 6 ? i_ : i_+14); i_ += 1; ); g_lw = 0; g_lc = -1; );
+im_ok = 1; i_ = 0; loop(10,""")
+r('"Copy all the fretchord_*.png files next to the .jsfx file, then reload the plugin."','"Reinstall the whole FretChord.vst3 folder, including Contents/Resources."')
+r("slider_automate(skin_rgb)","ui_dirty = 1",2); r("slider_automate(skin_light)","ui_dirty = 1")
 # --- MIDI Learn
 r("(\n  g_rclick && inb(x,y,w,h) ? (\n    g_rclick = 0; r = has_note(fn);","(\n  g_lclick && inb(x,y,w,h) ? ( g_lclick = 0; push(2000+fn, 1); );\n  g_rclick && inb(x,y,w,h) ? (\n    g_rclick = 0; r = has_note(fn);")
 r("(\n  g_rclick && inb(x,y,w,h) ? (\n    g_rclick = 0; r = has_cc(p);","(\n  g_lclick && inb(x,y,w,h) ? ( g_lclick = 0; push(3000+p+32, 1); );\n  g_rclick && inb(x,y,w,h) ? (\n    g_rclick = 0; r = has_cc(p);")
@@ -63,11 +63,11 @@ r('key_(854, 24, 66, 44, "SKIN"','key_(794, 24, 84, 44, "MIDI LEARN", 12, g_lear
 r('key_(928, 24, 72, 44, "PANIC"','menu_note(946, 24, 66, 44, 62);\nkey_(946, 24, 66, 44, "PANIC"')
 # --- manche
 r("    g_ty = ui_view==2 && i_<3 ? y_+4 : y_+8;","    learn_fn == fn_ && ui_view != 3 ? ( gfx_set(0.9,0.9,0.9,1); rbox(x_+3, y_+11, 98, 50, 7); c_ = 0; );\n    sm_ = (ui_view==2 && i_<3) || (g_learn && ui_view!=3);\n    g_ty = sm_ ? y_+4 : y_+8;")
-r("gfx_set(0,0,0,0.7); txt(l_, x_+8, g_ty+1.5, w_-16, ui_view==2 && i_<3 ? 44 : 56, 24, 0, 1);","c_ ? ( gfx_set(0,0,0,0.7); txt(l_, x_+8, g_ty+1.5, w_-16, sm_ ? 44 : 56, 24, 0, 1); );")
-r("color(c_); txt(l_, x_+8, g_ty, w_-16, ui_view==2 && i_<3 ? 44 : 56, 24, 0, 1);","color(c_); txt(l_, x_+8, g_ty, w_-16, sm_ ? 44 : 56, 24, 0, 1);")
+r("mshade(); txt(l_, x_+8, g_ty+1.5, w_-16, ui_view==2 && i_<3 ? 44 : 56, 24, 0, 1);","c_ ? ( mshade(); txt(l_, x_+8, g_ty+1.5, w_-16, sm_ ? 44 : 56, 24, 0, 1); );")
+r("mcolor(c_ == 4 ? 9 : c_); txt(l_, x_+8, g_ty, w_-16, ui_view==2 && i_<3 ? 44 : 56, 24, 0, 1);","c_ ? mcolor(c_ == 4 ? 9 : c_) : color(0); txt(l_, x_+8, g_ty, w_-16, sm_ ? 44 : 56, 24, 0, 1);")
 r("    ui_view == 2 && i_ < 3 ? (\n      sprintf(","""    g_learn && ui_view != 3 ? (
       n_l = has_note(fn_); n_l >= 0 ? sprintf(#gs, "Note %d", n_l) : strcpy(#gs, "No note");
-      color(learn_fn == fn_ ? 0 : 4); txt(learn_fn == fn_ ? "..." : #gs, x_+8, y_+41, w_-16, 18, 12, 1, 1);
+      learn_fn == fn_ ? color(0) : mcolor(9); txt(learn_fn == fn_ ? "..." : #gs, x_+8, y_+41, w_-16, 18, 12, 1, 1);
     ) : ui_view == 2 && i_ < 3 ? (
       sprintf(""")
 r("  clicked(28,580,836,42) ? push(2000,1);\n) : (","""  g_lclick && inb(28,580,836,42) ? ( g_lclick = 0; push(2000,1); );
