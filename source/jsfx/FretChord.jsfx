@@ -1,5 +1,5 @@
 desc:FretChord - MIDI guitar chords (Akai Fire, keyboard, 8x8 pads)
-version: 1.2
+version: 1.3
 // FretChord : joue des accords de guitare a partir de deux gestes, la fondamentale puis le type.
 // A placer AVANT l'instrument, sur la meme piste. Mode d'emploi : FretChord-LISEZMOI.md
 //
@@ -23,6 +23,14 @@ slider11:fire_on=1<0,1,1{No,Yes}>-Fire: pad colors and screen
 slider12:fire_thr=80<1,127,1>-Fire: hard hit threshold
 slider13:fire_bus=2<2,16,1>-Fire: feedback MIDI bus
 slider14:fire_bri=60<10,100,1>-Fire: brightness (%)
+slider15:skin_rgb=16755525<0,16777215,1>-Skin: colour (RGB)
+
+filename:0,fretchord_caps1.png
+filename:1,fretchord_caps2.png
+filename:2,fretchord_mask1.png
+filename:3,fretchord_mask2.png
+filename:4,fretchord_knob.png
+filename:5,fretchord_panel.png
 
 in_pin:none
 out_pin:none
@@ -768,6 +776,8 @@ file_mem(0, m_mapn, 128); file_mem(0, m_mapc, 128);
 
 @gfx 1024 660
 // ================================================================ interface (contexte graphique)
+// Images : 0/1 pieces 1x/2x, 2/3 masques blancs 1x/2x (teintes a la couleur du skin), 4 encodeur, 5 fond.
+// 10 = masques teintes, 11 = decor fixe garde en memoire.
 gfx_ext_retina == 0 ? gfx_ext_retina = 1;
 sc = max(0.3, min(gfx_w/1280, gfx_h/824));
 g_ox = floor((gfx_w - 1280*sc)/2); g_oy = floor((gfx_h - 824*sc)/2);
@@ -775,13 +785,40 @@ g_ox = floor((gfx_w - 1280*sc)/2); g_oy = floor((gfx_h - 824*sc)/2);
 function cx_(v) ( g_ox + floor(v*sc+0.5); );
 function cy_(v) ( g_oy + floor(v*sc+0.5); );
 
-function ink() ( gfx_set(0.078,0.129,0.110,1); );
-function ivory() ( gfx_set(0.953,0.937,0.894,1); );
-function green() ( gfx_set(0.663,0.812,0.749,1); );
-function hot() ( gfx_set(1,0.478,0.302,1); );
-function slate() ( gfx_set(0.184,0.267,0.231,1); );
-function color(c) ( c==0 ? ink() : c==1 ? ivory() : c==2 ? green() : c==3 ? hot() : c==4 ? slate() : gfx_set(0.29,0.25,0.235,1); );
+// ---------------------------------------------------------------- couleurs
+function lite(t) ( gfx_set(ac_r+(1-ac_r)*t, ac_g+(1-ac_g)*t, ac_b+(1-ac_b)*t, 1); );
+function color(c)   // 0 encre, 1 ivoire, 2 turquoise, 3 accent, 4 serigraphie, 5 accent clair, 6 rouge, 7 ecran, 8 lisere
+(
+  c==0 ? gfx_set(0.078,0.067,0.047,1) : c==1 ? gfx_set(0.914,0.902,0.871,1) : c==2 ? gfx_set(0.310,0.878,0.769,1)
+  : c==3 ? lite(0) : c==4 ? gfx_set(0.643,0.655,0.678,1) : c==5 ? lite(0.3) : c==6 ? gfx_set(1,0.42,0.47,1)
+  : c==7 ? gfx_set(sf_r,sf_g,sf_b,1) : gfx_set(0.243,0.251,0.275,1);
+);
+function hsv_rgb(h s v) local(i f p q t)   // resultat : hr hg hb
+(
+  h = (h - floor(h))*6; i = floor(h); f = h-i; p = v*(1-s); q = v*(1-s*f); t = v*(1-s*(1-f));
+  i==0 ? ( hr=v; hg=t; hb=p; ) : i==1 ? ( hr=q; hg=v; hb=p; ) : i==2 ? ( hr=p; hg=v; hb=t; )
+  : i==3 ? ( hr=p; hg=q; hb=v; ) : i==4 ? ( hr=t; hg=p; hb=v; ) : ( hr=v; hg=p; hb=q; );
+);
+function rgb_hsv(r g b) local(mx mn d)      // resultat : hh hs hv
+(
+  mx = max(r,max(g,b)); mn = min(r,min(g,b)); d = mx-mn; hv = mx; hs = mx > 0 ? d/mx : 0;
+  hh = d <= 0.0001 ? 0 : mx == r ? (g-b)/d/6 : mx == g ? (2+(b-r)/d)/6 : (4+(r-g)/d)/6;
+  hh < 0 ? hh += 1;
+);
+function skin_apply() local(c)
+(
+  c = floor(skin_rgb+0.5);
+  rgb_hsv(floor(c/65536)/255, (floor(c/256)%256)/255, (c%256)/255);
+  g_hv = max(hv, 0.55);                      // une couleur trop sombre serait illisible
+  hsv_rgb(hh, hs, g_hv); ac_r = hr; ac_g = hg; ac_b = hb;
+  hsv_rgb(hh, hs*0.75, 0.085); sf_r = hr; sf_g = hg; sf_b = hb;
+  gfx_loadimg(10, im_mask);
+  gfx_dest = 10; gfx_a = 1; gfx_mode = 0;
+  gfx_muladdrect(0, 0, 520*im_k, 240*im_k, ac_r, ac_g, ac_b);
+  gfx_dest = -1;
+);
 
+// ---------------------------------------------------------------- formes et images
 function box(x y w h) local(a b) ( a=cx_(x); b=cy_(y); gfx_rect(a, b, cx_(x+w)-a, cy_(y+h)-b); );
 function rbox(x y w h r) local(a b c d q)
 (
@@ -793,6 +830,30 @@ function rbox(x y w h r) local(a b c d q)
     gfx_circle(a+q, b+d-q-1, q-0.5, 1, 1); gfx_circle(a+c-q-1, b+d-q-1, q-0.5, 1, 1);
   );
 );
+function frame(x y w h r c1 c2) ( color(c1); rbox(x,y,w,h,r); color(c2); rbox(x+1,y+1,w-2,h-2,r-1); );
+// image simple : sx sy sw sh en pixels 1x de la planche
+function pic(im sx sy sw sh x y w h) local(a b)
+( gfx_a = 1; a = cx_(x); b = cy_(y); gfx_blit(im, 1, 0, sx*im_k, sy*im_k, sw*im_k, sh*im_k, a, b, cx_(x+w)-a, cy_(y+h)-b); );
+// image etirable : piece (sx sy sw sh), marges d'ombre (l t r b), bords fixes a partir de la piece (e)
+function n9(im sx sy sw sh l t r b e x y w h) local(i j)
+(
+  m_n9[0]=sx-l; m_n9[1]=sx+e; m_n9[2]=sx+sw-e; m_n9[3]=sx+sw+r;
+  m_n9[4]=sy-t; m_n9[5]=sy+e; m_n9[6]=sy+sh-e; m_n9[7]=sy+sh+b;
+  m_n9[8]=cx_(x-l); m_n9[9]=cx_(x+e); m_n9[10]=cx_(x+w-e); m_n9[11]=cx_(x+w+r);
+  m_n9[12]=cy_(y-t); m_n9[13]=cy_(y+e); m_n9[14]=cy_(y+h-e); m_n9[15]=cy_(y+h+b);
+  gfx_a = 1; j = 0;
+  loop(3, i = 0;
+    loop(3,
+      gfx_blit(im, 1, 0, m_n9[i]*im_k, m_n9[4+j]*im_k, (m_n9[i+1]-m_n9[i])*im_k, (m_n9[5+j]-m_n9[4+j])*im_k,
+               m_n9[8+i], m_n9[12+j], m_n9[9+i]-m_n9[8+i], m_n9[13+j]-m_n9[12+j]);
+      i += 1;
+    );
+    j += 1;
+  );
+);
+function cap_key(x y w h) ( n9(im_caps, 20,520,60,44, 14,10,16,22, 12, x,y,w,h); );
+function cap_down(x y w h) ( n9(im_caps, 130,520,60,44, 14,10,16,22, 12, x,y,w,h); );
+function cap_pad(x y) ( pic(im_caps, 226,510,134,92, x-14,y-10,134,92); );
 
 // polices : 16 emplacements reutilises par (police, taille)
 function font_(face size) local(key k found)
@@ -812,11 +873,25 @@ function txt(str x y w h size face al) local(tw th px)
   gfx_drawstr(str, (al==1 ? 1 : al==2 ? 2 : 0) | 4 | 256, cx_(x+w), cy_(y+h));
 );
 
+// ---------------------------------------------------------------- souris
 function inb(x y w h) ( g_mx >= x && g_mx < x+w && g_my >= y && g_my < y+h; );
 function push(fn v) ( m_q[(q_w&63)*2] = fn; m_q[(q_w&63)*2+1] = v; q_w += 1; );
 function press(fn) ( push(fn, 1); g_down = fn; );
 function clicked(x y w h) ( g_click && inb(x,y,w,h) ? ( g_click = 0; 1; ) : 0; );
-function btn(x y w h str size bg fg) ( color(bg); rbox(x,y,w,h,6); color(fg); txt(str, x+6, y, w-12, h, size, 1, 1); clicked(x,y,w,h); );
+
+// touche : le capuchon au repos fait partie du decor garde en memoire
+function key_(x y w h str size on c) local(p)
+(
+  g_build ? ( gfx_dest = 11; cap_key(x,y,w,h); gfx_dest = -1; cap_key(x,y,w,h); );
+  p = (g_cap&1) && !g_pop && g_drag == 0 && inb(x,y,w,h);
+  on ? n9(10, 35,35,60,44, 30,30,30,30, 14, x,y,w,h);
+  p ? cap_down(x,y,w,h) : on ? cap_key(x,y,w,h);
+  on ? n9(10, 10,140,60,44, 0,0,0,0, 12, x,y,w,h);
+  p = p ? 2 : 0;
+  gfx_set(0,0,0,0.6); txt(str, x+6, y+p+1, w-12, h-5, size, 1, 1);
+  color(on ? 5 : c); txt(str, x+6, y+p, w-12, h-5, size, 1, 1);
+  clicked(x,y,w,h);
+);
 
 function has_note(fn) local(j r) ( r = -1; j = 0; loop(128, m_mapn[j] == fn ? r = j; j += 1; ); r; );
 function has_cc(p) local(j r) ( r = -1; j = 0; loop(128, (m_mapc[j]&15) == p ? r = j; j += 1; ); r; );
@@ -854,20 +929,20 @@ function diagram(p x y w h big) local(lo n j k yy xx rad dx dy f deg)
   lo = g_lo(p); n = max(5, min(8, g_hi-lo+1));
   rad = big ? 13 : 5;
   dx = (w - (big ? 40 : 16)) / n; dy = h/5; x += big ? 36 : 12;
-  gfx_set(0.56,0.64,0.60,1);
+  gfx_set(ac_r*0.45, ac_g*0.45, ac_b*0.45, 1);
   j = 0; loop(6, box(x, y+j*dy, dx*n, 1.5); j += 1; );
   k = 0; loop(n+1, box(x+k*dx, y, k==0 && lo==1 ? 5 : 1.5, h+1.5); k += 1; );
-  k = 0; loop(n, big || k == 0 ? ( green(); sprintf(#gs, "%d", lo+k); txt(#gs, x+k*dx, y+h+(big?14:5), dx, big?20:14, big?14:11, 1, 1); ); k += 1; );
+  k = 0; loop(n, big || k == 0 ? ( color(3); sprintf(#gs, "%d", lo+k); txt(#gs, x+k*dx, y+h+(big?14:5), dx, big?20:14, big?14:11, 1, 1); ); k += 1; );
   j = 0;
   loop(6,
     yy = y + (5-j)*dy; f = p[j];
-    big ? ( green(); txt(m_nn[m_open[j]%12], x-36, yy-10, 16, 20, 14, 1, 1); );
-    f <= NO ? ( gfx_set(0.56,0.64,0.60,1); txt("x", x-(big?20:12), yy-10, big?18:10, 20, big?15:11, 1, 1); ) : (
+    big ? ( color(3); txt(m_nn[m_open[j]%12], x-36, yy-10, 16, 20, 14, 1, 1); );
+    f <= NO ? ( color(4); txt("x", x-(big?20:12), yy-10, big?18:10, 20, big?15:11, 1, 1); ) : (
       deg = (m_open[j]+f-sel_root+1200) % 12;
-      deg == 0 ? hot() : ivory();
+      color(deg == 0 ? 3 : 1);
       xx = f == 0 ? x-(big?10:5) : x+(f-lo+0.5)*dx;
       gfx_circle(cx_(xx), cy_(yy), max(2,floor((f==0 && big ? 10 : rad)*sc)), 1, 1);
-      big ? ( ink(); txt(deg==3 && sel_type==22 ? "#9" : deg==9 && sel_type==17 ? "bb7" : deg==9 && sel_type==23 ? "13" : m_dn[deg], xx-13, yy-10, 26, 20, f==0 ? 11 : 14, 1, 1); );
+      big ? ( color(0); txt(deg==3 && sel_type==22 ? "#9" : deg==9 && sel_type==17 ? "bb7" : deg==9 && sel_type==23 ? "13" : m_dn[deg], xx-13, yy-10, 26, 20, f==0 ? 11 : 14, 1, 1); );
     );
     j += 1;
   );
@@ -880,228 +955,200 @@ function g_name(dst)
   : sel_type >= 100 ? sprintf(dst, "%s USR%d", m_nn[sel_root], sel_type-99) : sel_type > 0 ? strcat(dst, m_tn[sel_type]);
 );
 function g_case(p dst) ( g_lo(p); g_min == 99 && !g_op ? strcpy(dst, "Empty") : g_op ? strcpy(dst, "Open position") : sprintf(dst, "Fret %d", g_min); );
-
 function g_usrfull(s) local(p j r) ( p = m_usr+(sel_root*4+s)*6; r = 0; j = 0; loop(6, p[j] > NO ? r = 1; j += 1; ); r; );
 
 // ---------------------------------------------------------------- reglages du bas
-function seg(x y w n sel a b c d) local(k ww r)
+function bracket(x str) local(w)
 (
-  ink(); rbox(x,y,w,44,7); green(); rbox(x+2,y+2,w-4,40,5);
-  ww = (w-4)/n; k = 0; r = -1;
+  color(4); font_(1, 12*sc*1.2); gfx_measurestr(str, w, g_th); w = w/sc/2+10;
+  gfx_set(0.467,0.478,0.502,1);
+  box(x,646,1,6); box(x+284,646,1,6); box(x,646,142.5-w,1); box(x+142.5+w,646,142.5-w,1);
+  color(1); txt(str, x+60, 636, 165, 20, 12, 1, 1);
+);
+function seg(x n sel a b c d) local(k ww r)
+(
+  ww = (179-(n-1)*7)/n; k = 0; r = -1;
   loop(n,
-    k == sel ? ( ink(); rbox(x+2+k*ww, y+2, ww, 40, 4); ivory(); ) : ink();
-    txt(k==0 ? a : k==1 ? b : k==2 ? c : d, x+4+k*ww, y, ww-4, 44, 14, 1, 1);
-    clicked(x+k*ww, y, ww, 44) ? r = k;
+    key_(x+106+k*(ww+7), 672, ww, 46, k==0 ? a : k==1 ? b : k==2 ? c : d, n == 4 ? 11 : 12, k == sel, 1) ? r = k;
     k += 1;
   );
   r;
 );
-function knob(id x y w lab val lo hi cur) local(p v)
+function knob(id x w lab val lo hi cur) local(p v k n lit a f)
 (
-  ink(); txt(lab, x, y, w*0.72, 20, 14, 1, 0); txt(val, x+w*0.6, y, w*0.4, 20, 14, 1, 2);
-  gfx_set(0.078,0.129,0.110,0.35); rbox(x, y+31, w, 6, 3);
   p = (cur-lo)/(hi-lo);
-  ink(); rbox(x, y+31, max(6,p*w), 6, 3); gfx_circle(cx_(x+9+p*(w-18)), cy_(y+34), floor(9*sc), 1, 1);
+  g_build ? ( gfx_dest = 11; pic(im_caps, 808,518,104,104, x-4,680,104,104); frame(x+106,740,w,34,5,8,7);
+              gfx_dest = -1; pic(im_caps, 808,518,104,104, x-4,680,104,104); frame(x+106,740,w,34,5,8,7); );
+  n = floor(p*10+0.5); k = 0;
+  loop(11,
+    lit = lo < 0 ? ( n >= 5 ? k >= 5 && k <= n : k <= 5 && k >= n ) : k <= n;
+    lit ? ( a = (135+27*k)*$pi/180; pic(10, 392+cos(a)*43.5, 112+sin(a)*43.5, 16,16, x+40+cos(a)*43.5, 724+sin(a)*43.5, 16,16); );
+    k += 1;
+  );
+  f = floor(p*60+0.5); gfx_a = 1;
+  gfx_blit(4, 1, 0, (f%8)*196, floor(f/8)*196, 196, 196, cx_(x-16.7), cy_(667.3), floor(129.4*sc+0.5), floor(129.4*sc+0.5));
+  color(3); txt(lab, x+116, 740, w*0.5-12, 34, 12.5, 1, 0); color(1); txt(val, x+108+w*0.5, 740, w*0.5-12, 34, 14, 1, 2);
   v = cur;
-  clicked(x-6, y+20, w+12, 28) ? g_drag = id;
-  g_drag == id ? v = lo + (hi-lo)*max(0, min(1, (g_mx-x-9)/(w-18)));
-  mouse_wheel != 0 && inb(x-6,y,w+12,48) ? ( v = cur + (mouse_wheel > 0 ? 1 : -1); mouse_wheel = 0; );
-  menu_cc(x-6, y, w+12, 48, id);
+  clicked(x, 684, 96, 96) ? ( g_drag = id; g_dy = g_my; g_dv = cur; );
+  g_drag == id ? v = g_dv + (g_dy-g_my)*(hi-lo)/(hi-lo > 4 ? 160 : 90);     // glisser vers le haut : augmenter
+  mouse_wheel != 0 && !g_pop && ( inb(x,684,96,96) || inb(x+106,740,w,34) ) ? ( v = cur + (mouse_wheel > 0 ? 1 : -1); mouse_wheel = 0; );
+  menu_cc(x, 684, 96, 96, id); menu_cc(x+106, 740, w, 34, id);
   max(lo, min(hi, floor(v+0.5)));
 );
 
-// ---------------------------------------------------------------- logo DAFONK (160 x 160, couleurs indexees)
-function lg_col(i r g b) ( i *= 3; m_lp[i] = r; m_lp[i+1] = g; m_lp[i+2] = b; );
-function lg_sym(c) ( c < 58 ? c - 48 : c < 91 ? c - 55 : c - 61; );   // 0-9 A-Z a-z
-function lg_row(s) local(k c n)
+// ---------------------------------------------------------------- menu SKIN (comme HEXADECA)
+function skin_set(r g b) ( skin_rgb = floor(r*255+0.5)*65536 + floor(g*255+0.5)*256 + floor(b*255+0.5); );
+function skin_name(k) ( k==0 ? "Violet" : k==1 ? "Amber" : k==2 ? "Blue" : k==3 ? "Green" : k==4 ? "Pink" : k==5 ? "Yellow" : "White"; );
+function skin_menu() local(k y c)
 (
+  gfx_set(0,0,0,0.4); box(819,80,218,319); frame(816,74,218,320,7,8,7);
+  color(4); txt("SKIN", 832, 80, 180, 28, 12, 1, 0);
   k = 0;
-  loop(strlen(s)/2,
-    c = lg_sym(str_getchar(s, k, 'cu')); n = lg_sym(str_getchar(s, k+1, 'cu'));
-    loop(n, m_lg[lg_n] = c; lg_n += 1; );
-    k += 2;
-  );
-);
-function lg_load()
-(
-  m_lp = 21000; m_lg = 22000; lg_n = 0;
-  lg_col(0,169,207,191); lg_col(1,35,6,93); lg_col(2,37,7,95); lg_col(3,38,9,97); lg_col(4,41,11,100); lg_col(5,42,13,101);
-  lg_col(6,43,13,101); lg_col(7,43,13,102); lg_col(8,43,13,103); lg_col(9,43,14,102); lg_col(10,44,13,103); lg_col(11,44,14,103);
-  lg_col(12,45,14,104); lg_col(13,45,15,104); lg_col(14,46,16,104); lg_col(15,57,25,118); lg_col(16,78,46,138); lg_col(17,94,60,159);
-  lg_col(18,110,91,155); lg_col(19,133,87,211); lg_col(20,157,108,237); lg_col(21,163,116,241); lg_col(22,167,114,251); lg_col(23,167,114,253);
-  lg_col(24,168,115,254); lg_col(25,168,207,191); lg_col(26,169,116,253); lg_col(27,169,116,255); lg_col(28,32,1,94); lg_col(29,169,208,191);
-  lg_col(30,170,116,255); lg_col(31,171,118,255); lg_col(32,174,121,252); lg_col(33,174,125,245); lg_col(34,176,186,201); lg_col(35,189,216,209);
-  lg_col(36,238,228,253); lg_col(37,240,230,255); lg_col(38,250,241,255);
-  lg_row("0LP2T3P1Y1I2G1F2E1D17z7TD1E1F2G1I2Y1P1T3P20eP2T2P1I2F1E1233141517z7V51413123E1F1I2P1T2P20aP2T2Y1I1F1S23151B1D1B2917z7X91B2D1B15131S2F1I1Y1T2P20WP2T2Y1G141S141D2B17z7jB1D241S141G1Y1T2P20TP1T2Y1G121S191");
-  lg_row("D1917z7p91D19122G1Y1T2P10RP1T1P1I141S1B1D17z7vD1B1S141I1P1T1P10OP2T1Y1F1S191D17z7zD191S1F1Y1Z1P20LP1T2I132E17z7z74E132I1T2P10JP1T2I1S191B17z7z76B171S1I1T2P10HP1T101G1S1D1917z7z7891D1S1G101T1P10FP1T101");
-  lg_row("G1S1E17z7z7CE1S1G1P1T1P10DP1T2G1S1E17z7z7EE1S1G1T2P10CP1T1I1S1E17z7z7GE1S1I1T1P10BP1T1I1S1E17z7z7IE1S1I1T1P109P1T1Y13171917z7z7I917141Y1T1P108T1P1F131B17z7z7KB131F1P1T107P1T1I1S1E17z7z7ME1S1I1T1P105P1");
-  lg_row("T1Y141917z7z7O9141Y1T1P104P1T1G1S1D17z7z7OD1S1G1T1P103P1T1Y121B17z7z7QB121Y1T1P102P1T1G121D17z7z7QD121G1T1P101P1T1Y141917z7z7S9141Y1T1P2T1I1S1D17z7z7SD1S1I1T1P1T1P1F141917z7z7S9141F1P1T2I1S1D17z7z7UD1");
-  lg_row("S1I1T2I1S1D17z7z7UD1S1I1T1P1F131B17z7z7UB131F1P1Y1E1517U81BkA17z7F51E1Y1I121B17U413k4171B1C1D1C1B17z79B121I221B17T41FlE1B131133171C1D1B17z75B121I1G121B17SD111H1W1O1UfR1N1M1K2J2H1G1F1B11231B1D1B17z72B1");
-  lg_row("21G1F131B17SD111H1W1N1RgU2V2W4M1K1J1H1F1311131B1C17zB131F241917SD111H1W1N1RhQ1O3N2O1U1V1W2M1J1H1F1211161D1817w9141F1E1417TD111H1W1N1R3Q1OeR7O1N2U1W2M1J1G1B11141D17w51E1D17UD111H1W1N1R3V1WbV3U1R1O1N2O1");
-  lg_row("Q1R4O1N1U1W2K1H1E11151D17vD17VD111H1W1N1R2U1L1KeM1V1W4U1N2O1R4N2V1W1K1H1C111B27z7QD111H1W1N1R1N1W1J111C17ZB1E2F1G2H1J1K1M1W2V1O1N1O1R3O1N1V1W1K1G12131D17z7PD111H1W1N1R1N1W1J111C17Z615141321341F1G1J1K1");
-  lg_row("V1W1V1N1O1R3O1N1V1W1J1F111B27z7ND111H1W1N1R1N1W1J111C17bA1B2C1D1C1713112B1G1J1K1W2O2R3O1N1W1M1H13141D17z7MD111H1W1N1R1N1W1J111C17391D1B1DTB376B1C1D1512111E1H1J1W2N1O1R3N1U1W1J1F111D17z7LD111H1W1N1R1N1");
-  lg_row("W1J111C173412W314151D1E2D1B174B1D1411141G1J1W1V1N1R3O1N1W1K1G111D17z7KD111H1W1N1R1N1W1J111C17241F1GWF2B121S341D1E1B17381D1A11131G1K1W1R1N1R3N1V2H111B27z7ID111H1W1N1R1N1W1J111C171E1S1I1c1aXZ1Y2I1G1F1S2");
-  lg_row("21D1E19173C1B111B1H1Q1W1N1R3O1Q1W1H12171B17z7HD111H1W1N1R1N1W1J111C171E1S1I1c1a1bWc5a1Y1I1G111S141E1B173D15111F1J1W1O2R2O2W1J13171B17z7GD111H1W1N1R1N1W1J111C171E1S1I1c1a1bUa7b1c2a1Y1I1E1S141E19173D131");
-  lg_row("41H1W1V1O1R3M1W1J13171B17z7FD111H1W1N1R1N1W1J111C171E1S1I1c1a1b4aRb6a3b1c2a1I1F1S151E173C17111G1M1W1N1R3M1W1J121B1817z7ED111H1W1N1R1N1W1J111C171E1S1I1c1a1b4cQb3a4b4a2c2a1I1D1S1E1B17281D111F1K1W1N1R3M1");
-  lg_row("W1H111C17z7ED111H1W1N1R1N1W1J111C171E1S1I1c1a1b3a1ZPa3b1c3b1a3b3a2b1c1Z1H1S141E173D121F1K1W1N1R3M1W1H111D17z7DD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1EPF2G1I1J1Y1a1c3a2b3a2c2Y1E1S1E173D131E1J1W1N1");
-  lg_row("R2O1Q1W1G111D17z7CD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1D15N4231S4F1H1Y1a1c2a2b3a2c1Z1G1S1E19172D131E1K1W1N1R2O1V1L1F131B17z7BD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E19OB2D1E2D141S2E1I1Y1c2");
-  lg_row("a2b3a1c1b1I1S1B272D131E1K1W1O1R2N1W1J1317z7CD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E174BKA175B1D1E141S121H1Y1c2a1b3a1b1c1J1S171B172D121F1L1V1O1R2N1W1H111D17z7AD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1");
-  lg_row("a1c1Y1S1E173413J4271B1D1C1B17391E1D1S121I1a1c1a2b2a2c1Y1S171B172D111G1W1Q1R2Q2V1F121B17z79D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E17251E1FKE1B1211231B1D1A173E1D1S1E1Y1c1b1a1b3a1c1Y1S1B19172D111H1");
-  lg_row("W1N1R2O1W1J1417z7AD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1MJK2J1H1G1F1311141D1B173E141S1I1a1c1a1b3a1c1J1S1E173B131J1W1N1R2N1W1H111D17z78D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171");
-  lg_row("C111G1W1O1UIV2W3M1J1H1E11141D173B1E1S1G1a1c1a1b3a1c1I1S1E172B131F1M1V1O1R1O1V1K1F141B17z77D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1RHQ1O2N3U1W2K1H1F11171B173E1S1F1Z1c1a1b4c1H1S1E172D1");
-  lg_row("11H1W1N1R2N1W1H111D17z77D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R4OER5Q1N2V1W1L1H14131D173E121E1Z1c1a1b2a1c1a1F131B172B131J1W1O1R1Q1U1M1F131B17z76D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1");
-  lg_row("a1c1Y1S1E171C111G1W1N1R3U1VEU1O1N2O1R3O1N1V1W1J1F111D173E121F1Z1c1a1b2a1c1Y1S1D172C121G1V1O1R2N1W1H111D17z76D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R2U1M1KEM1V1W2V1O1N1R3O1N1W1M1H111");
-  lg_row("B1A172E1S1G1a1b1a1b2a1c1I1S1E172D111J1W1N1R1Q1V1L1F141A17z75D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J141EDF1G1H1J1K1W2R1N1R3N1U1W1H12171A172E1S1I1c1a1b2a1b1a1F141B171B131F1V1Q1");
-  lg_row("R2N1W1H111D17z75D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J111714C312112E1G1J1V1W1N1R3O1N1W1J121B173E1S1J1c1a1b2a1c1J1S1E172C111J1W1N1R1O1W1K1517z76D111H1W1N1R1N1W1J111C171E1S1I1");
-  lg_row("c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B18BA1B2D1C1511121G1J1W1U1O1R3M1W1H111C172915171Z1c1a1b1a1b1a1F121B171C121G1W1O1R2O1W1G121C17z74D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J1");
-  lg_row("21B17HC22131H1M1W1N1R3M1W1H111D172E1S1H1c1a1b2a1c1Y1S1E17341K1W1O1R1N1W1J111D17z74D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17JC1B111F1K1W1N1R2O1Q1V1G121C172E1S1Y1c1a1b1a1b1");
-  lg_row("a1F131B171D111H1W1N1R1O1V1K1E1517z74D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17LD121F1K1W1N1R2O1W1K1D14172D121G1a1b3a1c1I1S1E171B131F1M1U1R2O1W1G121C17z73D111H1W1N1R1N1W1J1");
-  lg_row("11C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17MD131E1K1W1O1R2N1W1H111D172E1S1Y1c1a1b1a1c1Z1B173B131J1W1N1R1N1W1H111D17z73D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17N");
-  lg_row("D121F1M1V1O1R2Q1M1F131B171D1S1G1c1a1b2a1c1H1S1D171D111H1W1N1R1O1W1J141A17z73D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17OD111H1W1N1R2N1W1J111C172B131Y1c1a1b1a1c1Y1S1E171B131");
-  lg_row("F1U1Q1R1Q1U1M1F131B17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17PD111J1W1N1R2Q1M1F131B171E1S1I1c1a1b1a1c1Z17451C1K1V1O1R1O1W1G111C17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1");
-  lg_row("b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17PB131F1M1U1R2N1W1H111D171D121G1a1b5G111D171C111J1W1N1R1N1W1H111D17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17QD111J1W1N1R1O1V1K1B161");
-  lg_row("729131Y1c1a1b1a1c1I1S1E171D111H1W1N1R1N1W1J111C17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17QB131F1Q2R2O1V1G121B171E1S1K1c1a1b1a1c1Y1S1E171C111G1W1O1R1O1W1J141817z72D111");
-  lg_row("H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RB131J1W1O1R1N1W1H111D171E1S1I1c1a1b1a1c1Y131B171B131F1O1R2O1V1K1E141817z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1");
-  lg_row("R1N1W1J121B17RD111H1W1N1R1N1W1J121B171D111G1b3a1b1a1E141B1A141E1K1V1O1R1U1M1F131B17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RB121G1V1O1R1O1V1K1D15171B141F1a1b1a1b2a1F1");
-  lg_row("31B173K1W1O1R2V1G121B17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RB141F1L1V1O1R1U1M1F131B173Z1c1a1b3G1S1D171B131J1W1O1R1O1W1G121C17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1");
-  lg_row("b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17UK1W1O1R1O1V1G121B171B121Y1c1a1b1a1c1H1S1D171B121J1W1N1R1O1W1G111C17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17SB131J1W1O1R1O1W1G121");
-  lg_row("C171D1S1Y1c1a1b1a1c1I1S1E171C111J1W1N1R1N1W1H111D17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17SB121J1W1N1R1O1W1G111C171D1S1Y1c1a1b1a1c1I1S1E171C111J1W1N1R1N1W1H111D17z71");
-  lg_row("D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17SB121J1W1N1R1O1W1G111C171D1S1Y1c1a1b1a1c1I1S1E171C111J1W1N1R1N1W1H111D17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1");
-  lg_row("W1N1R1N1W1J121B17SB131J1W1O1R1O1W1G121C171D1S1Y1c1a1b1a1c1I1S1E171C111J1W1N1R1N1W1H111D17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17UK1W1O1R1O1V1G121B171B121Y1c1a1b1a1c1");
-  lg_row("H1S1D171B121J1W1N1R1O1W1G111C17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RB141F1L1V1O1R1U1M1F131B173Z1c1a1b3G1S1D171B131J1W1O1R1O1W1G121C17z71D111H1W1N1R1N1W1J111C171E1");
-  lg_row("S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RB121G1V1O1R1O1V1K1D15171B141F1a1b1a1b2a1F131B173K1W1O1R2V1G121B17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RD111H1W1N1R1N1");
-  lg_row("W1J121B171D111G1b3a1b1a1E141B1A141E1K1V1O1R1U1M1F131B17z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17RB131J1W1O1R1N1W1H111D171E1S1I1c1a1b1a1c1Y131B171B131F1O1R2O1V1K1E14181");
-  lg_row("7z71D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17QB131F1Q2R2O1V1G121B171E1S1K1c1a1b1a1c1Y1S1E171C111G1W1O1R1O1W1J141817z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111");
-  lg_row("G1W1N1R1N1W1J121B17QD111J1W1N1R1O1V1K1B161729131Y1c1a1b1a1c1I1S1E171D111H1W1N1R1N1W1J111C17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17PB131F1M1U1R2N1W1H111D171D121G1a1b5");
-  lg_row("G111D171C111J1W1N1R1N1W1H111D17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17PD111J1W1N1R2Q1M1F131B171E1S1I1c1a1b1a1c1Z17451C1K1V1O1R1O1W1G111C17z72D111H1W1N1R1N1W1J111C171");
-  lg_row("E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17OD111H1W1N1R2N1W1J111C172B131Y1c1a1b1a1c1Y1S1E171B131F1U1Q1R1Q1U1M1F131B17z72D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17ND121");
-  lg_row("F1M1V1O1R2Q1M1F131B171D1S1G1c1a1b2a1c1H1S1D171D111H1W1N1R1O1W1J141A17z73D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17MD131E1K1W1O1R2N1W1H111D172E1S1Y1c1a1b1a1c1Z1B173B131J1W1");
-  lg_row("O1R1N1W1H111D17z73D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17LD121F1K1W1N1R2O1W1K1D14172D121G1a1b3a1c1I1S1E171B131F1M1U1R2O1W1G121C17z73D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1");
-  lg_row("a1c1Y1S1E171C111G1W1N1R1N1W1J121B17JC1B111F1K1W1N1R2O1Q1V1G121C172E1S1Y1c1a1b1a1b1a1F131B171D111H1W1N1R1O1V1K1E1517z74D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B17HC22131H1M1");
-  lg_row("V1N1R3M1W1H111D172E1S1H1c1a1b2a1c1Y1S1E17341K1W1O1R1N1W1J111D17z74D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J121B18BA1B2D1C1511121G1J1W1U1O1R3M1W1H111C172915171Z1c1a1b1a1b1a1F121");
-  lg_row("B171C121G1W1O1R2O1W1G121C17z74D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J111714C312112E1G1J1V1W1N1R3O1N1W1J1219173E1S1J1c1a1b2a1c1J1S1E172C111J1W1N1R1O1W1K1517z76D111H1W1N1R1N1W1");
-  lg_row("J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R1N1W1J141EDF1G1H1J1K1W2R1N1R3N1U1W1H12171A172E1S1I1c1a1b2a1b1a1F141B171B131F1Q2R2N1W1H111D17z75D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R2U1");
-  lg_row("M1KEM1V1W2V1O1N1R3O1N1W1M1H111B1A172E1S1G1a1b1a1b2a1c1I1S1E172D111J1W1N1R1Q1V1L1F141A17z75D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R3U1VEU1O1N2O1R3O1N1V1W1J1F111D173E121F1Z1c1a1b2a1c1");
-  lg_row("Y1S1D172C121G1V1O1R2N1W1H111D17z76D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1N1R4OER5Q1N2V1W1L1H14131D173E121E1Z1c1a1b2a1c1a1F131B172B131J1W1O1R1Q1U1M1F131B17z76D111H1W1N1R1N1W1J111C171E1");
-  lg_row("S1I1c1a1b1a1c1Y1S1E171C111G1W1N1RHQ1O2N3U1W2K1H1F11171B173E1S1F1Z1c1a1b4c1H1S1E172D111H1W1N1R2N1W1H111D17z77D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1O1UHV3W3M1J1H1E11141D173B1E1S1G1a1c1");
-  lg_row("a1b3a1c1I1S1E172B131F1M1V1O1R1O1V1K1F141B17z77D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E171C111G1W1MJK2J1H1G1F1311141D1B173E141S1I1a1c1a1b3a1c1J1S1E173B131J1W1N1R2N1W1H111D17z78D111H1W1N1R1N1W1J111");
-  lg_row("C171E1S1I1c1a1b1a1c1Y1S1E17251E1FKE171211231B1D1A173E1D1S1E1Y1c1b1a1b3a1c1Y1S1B19172D111H1W1N1R2O1W1J1417z7AD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E173413J4271B1D1C1B17391E1D1S121I1a1c1a2b2a2c1Y1");
-  lg_row("S171B172D111G1W1Q1R2Q2V1F121B17z79D111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E174BKA175B1D1E141S121H1Y1c2a1b3a1b1c1J1S171B172D121F1L1V1O1R2N1W1H111D17z7AD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1E1");
-  lg_row("9OB2D1E2D141S2E1I1Y1c2a2b3a1c1b1I1S1B272D131E1K1W1O1R2N1W1J1317z7CD111H1W1N1R1N1W1J111C171E1S1I1c1a1b1a1c1Y1S1D15N4231S4F1H1Y1a1c2a2b3a2c1Z1G1S1E19172D131E1K1W1N1R2O1V1L1F131B17z7BD111H1W1N1R1N1W1J111");
-  lg_row("C171E1S1I1c1a1b1a1c1Y1S1EPF2G1I1J1Y1a1c3a2b3a2c2Y1E1S1E173D131E1J1W1N1R2O1Q1V1G111D17z7CD111H1W1N1R1N1W1J111C171E1S1I1c1a1b3a1ZPa3b1c3b1a3b3a2b1c1Z1H1S141E173D121F1K1W1N1R3M1W1H111D17z7DD111H1W1N1R1N1");
-  lg_row("W1J111C171E1S1I1c1a1b4cQb3a4b4a2c2a1I1D1S1E1B17281D111F1K1W1N1R3M1W1H111C17z7ED111H1W1N1R1N1W1J111C171E1S1I1c1a1b4aRb6a3b1c2a1I1F1S151E173C17111G1M1W1N1R3M1W1J121B1817z7ED111H1W1N1R1N1W1J111C171E1S1I1");
-  lg_row("c1a1bUa7b1c2a1Y1I1E1S141E1917281D13141H1W1V1O1R3M1W1J13171B17z7FD111H1W1N1R1N1W1J111C171E1S1I1c1a1bWc5a1Y1I1G111S141E1B173D15111F1J1W1O2R2O2W1J12171B17z7GD111H1W1N1R1N1W1J111C171E1S1I1c1aXZ1Y2I1G1F1S2");
-  lg_row("21D1E19173C1B111B1H1Q1W1N1R3O1Q1W1H11171B17z7HD111H1W1N1R1N1W1J111C17241F1GWF2B111S341D1E1B17381D1A11131G1K1W1R1N1R3N1V2H111B27z7ID111H1W1N1R1N1W1J111C173412W314151D1E2D1B174B1D1411141G1J1W1V1N1R3O1N1");
-  lg_row("W1K1G111D17z7KD111H1W1N1R1N1W1J111C17391D1B1DTB376B1C1D1512111E1H1J1W2N1O1R3N1U1W1J1F111D17z7LD111H1W1N1R1N1W1J111C17bA1B2C1D1C1713112B1G1J1K1W2O2R3O1N1W1M1H13141D17z7MD111H1W1N1R1N1W1J111C17Z61514132");
-  lg_row("1341F1G1J1K1V1W1V1N1O1R3O1N1V1W1J1F111B27z7ND111H1W1N1R1N1W1J111C17ZB1E2F1G2H1J1K1M1W2V1O1N1O1R3O1N1V1W1K1G12131D17z7PD111H1W1N1R2U1L1KeM1V1W4U1N2O1R4N2V1W1K1H1C111B27uD17UD111H1W1N1R3V1WbV3U1R1O1N2O1");
-  lg_row("Q1R4O1N1U1W2K1H1E11151D17vD1E1417TD111H1W1N1R3Q1OeR7O1N2U1W2M1J1G1B11141D17w51E1F141917SD111H1W1N1RhQ1O3N2O1U1V1W2M1J1H1F1211161D1817w9141F231B17SD111H1W1N1RgU2V2W4M1K1J1H1F1311131B1C17zB131F1G121B17S");
-  lg_row("D111H1W1O1UfR1N1M1K2J2H1G1F1B11231B1D1B17z72B121G1I121B17T41FlE1B131133171C1D1B17z75B121I221B17U413k4171B1C1D1C1B17z79B121I1Y1E1517U81BkA17z7F51E1Y1P1F131B17z7z7UB131F1P1T1I1S1D17z7z7UD1S1I1Z1T1I1S1D1");
-  lg_row("7z7z7UD1S1I1T2P1F141917z7z7S9141F1P1T1P1T1I1S1D17z7z7SD1S1I1T1P2T1Y141917z7z7S9141Y1T1P101P1T1G121D17z7z7QD121G1T1P102P1T1Y121B17z7z7QB121Y1T1P103P1T1G1S1D17z7z7OD1S1G1T1P104P1T1Y141917z7z7O9141Y1T1P1");
-  lg_row("05P1T1I1S1E17z7z7ME1S1I1T1P107T1P1F131B17z7z7KB131F1P1T108P1T1Y14171917z7z7I917141Y1T1P109P1T1I1S1D17z7z7IE1S1I1T1P10BP1T1I1S1E17z7z7GE1S1I1T1P10CP1T2G1S1E17z7z7EE1S1G1T2P10DP1T101G1S1E17z7z7CE1S1G101");
-  lg_row("T1P10FP1T101G1S1D1917z7z7891D1S1G101T1P10HP1T2I1S171B17z7z76B171S1I1T2P10JP1T2I132E17z7z74E13141I1T2P10LP2T1Y1F1S191D17z7zD191S1F1Y1Z1P20OP1T1P1I141S1B1D17z7vD1B1S141I1P1T1P10RP1T2Y1G121S191D1917z7p91");
-  lg_row("D191S121G1Y1T2P10TP2T2Y1G141S141D2B17z7jB1D241S141G1Y1T2P20WP2T2Y1I1F1S23151B4917z7X91B2D1B15131S2F1I1Y1T2P20aP2T2P1I2F1E1233141517z7V51413123E1F1I2P1T2P20eP2T2Z1P1Y1I2G1F2E1D17z7TD1E1F2G1I2Y1P1T3P20L");
-);
-// reduction par moyenne, refaite seulement quand la taille change
-function lg_scale(d) local(x y sx sy x1 y1 x2 y2 r g b n p)
-(
-  gfx_dest = 1; gfx_setimgdim(1, d, d); gfx_a = 1; gfx_mode = 0;
-  y = 0;
-  loop(d,
-    y1 = floor(y*160/d); y2 = max(y1+1, floor((y+1)*160/d)); x = 0;
-    loop(d,
-      x1 = floor(x*160/d); x2 = max(x1+1, floor((x+1)*160/d));
-      r = 0; g = 0; b = 0; n = 0; sy = y1;
-      loop(y2-y1, sx = x1; loop(x2-x1, p = m_lp + m_lg[sy*160+sx]*3; r += p[0]; g += p[1]; b += p[2]; n += 255; sx += 1; ); sy += 1; );
-      gfx_x = x; gfx_y = y; gfx_setpixel(r/n, g/n, b/n);
-      x += 1;
+  loop(8,
+    y = 110+k*34 + (k==7 ? 8 : 0);
+    inb(820,y,210,34) ? ( gfx_set(1,1,1,0.09); box(820,y,210,34); );
+    k < 7 ? (
+      c = m_skin[k]; gfx_set(floor(c/65536)/255, (floor(c/256)%256)/255, (c%256)/255, 1);
+      c == skin_rgb ? gfx_circle(cx_(836), cy_(y+17), floor(4*sc), 1, 1);
+      txt(skin_name(k), 852, y, 170, 34, 15, 1, 0);
+      clicked(820,y,210,34) ? ( skin_rgb = c; slider_automate(skin_rgb); g_pop = 0; );
+    ) : (
+      color(8); box(828,y-4,194,1); color(1); txt("Custom colour...", 852, y, 170, 34, 15, 1, 0);
+      clicked(820,y,210,34) ? (
+        c = skin_rgb; rgb_hsv(floor(c/65536)/255, (floor(c/256)%256)/255, (c%256)/255); p_h = hh; p_s = hs; p_v = hv; g_pop = 2;
+      );
     );
-    y += 1;
+    k += 1;
   );
-  gfx_dest = -1;
+  g_click && !inb(816,74,218,320) ? ( g_pop = 0; g_click = 0; );
 );
-function logo(x y w) local(d iw ih)
+function skin_palette() local(k a b c d)
 (
-  !lg_n ? lg_load();
-  d = max(8, floor(w*sc+0.5));
-  gfx_getimgdim(1, iw, ih);
-  iw != d ? lg_scale(d);
-  gfx_a = 1; gfx_mode = 0;
-  gfx_blit(1, 1, 0, 0, 0, d, d, cx_(x), cy_(y), d, d);
+  gfx_set(0,0,0,0.4); box(779,80,300,369); frame(776,74,300,370,7,8,7);
+  color(1); txt("Custom colour", 794, 82, 180, 28, 14, 1, 0);
+  sprintf(#gs, "#%06X", skin_rgb); color(4); txt(#gs, 960, 82, 100, 28, 14, 1, 2);
+  hsv_rgb(p_h, 1, 1);
+  a = cx_(794); b = cy_(116); c = cx_(1058)-a; d = cy_(316)-b;
+  gfx_gradrect(a,b,c,d, 1,1,1,1, (hr-1)/c,(hg-1)/c,(hb-1)/c,0);
+  gfx_gradrect(a,b,c,d, 0,0,0,0, 0,0,0,0, 0,0,0,1/d);
+  a = cx_(794); b = cy_(330); d = cy_(352)-b; k = 0;
+  loop(6,
+    c = cx_(794+(k+1)*44)-cx_(794+k*44);
+    hsv_rgb((k+1)/6,1,1); m_n9[0]=hr; m_n9[1]=hg; m_n9[2]=hb; hsv_rgb(k/6,1,1);
+    gfx_gradrect(cx_(794+k*44),b,c,d, hr,hg,hb,1, (m_n9[0]-hr)/c,(m_n9[1]-hg)/c,(m_n9[2]-hb)/c,0);
+    k += 1;
+  );
+  gfx_set(1,1,1,1); box(794+p_h*264-1.5,326,3,30);
+  gfx_circle(cx_(794+p_s*264), cy_(116+(1-p_v)*200), floor(7*sc), 0, 1);
+  gfx_set(0,0,0,1); gfx_circle(cx_(794+p_s*264), cy_(116+(1-p_v)*200), floor(8*sc), 0, 1);
+  clicked(788,110,276,212) ? g_drag = 21; clicked(788,324,276,34) ? g_drag = 22;
+  g_drag == 21 ? ( p_s = max(0,min(1,(g_mx-794)/264)); p_v = max(0,min(1,1-(g_my-116)/200)); );
+  g_drag == 22 ? p_h = max(0,min(0.9999,(g_mx-794)/264));
+  g_drag >= 21 ? ( hsv_rgb(p_h,p_s,p_v); skin_set(hr,hg,hb); );
+  g_pdrag >= 21 && g_drag == 0 ? slider_automate(skin_rgb);
+  g_pdrag = g_drag;
+  color(3); rbox(794,376,264,46,7); color(0); txt("OK", 794, 376, 264, 46, 15, 1, 1);
+  clicked(794,376,264,46) ? ( g_pop = 0; g_pdrag = 0; );
+  g_click && !inb(776,74,300,370) ? ( g_pop = 0; g_click = 0; g_pdrag = 0; );
 );
+
 // ================================================================ dessin
-!g_init ? ( g_init = 1; m_fk = 20000; g_drag = 0; g_down = 0; );
+!g_init ? (
+  g_init = 1; m_fk = 20000; m_n9 = 20100; m_skin = 20200; g_drag = 0; g_down = 0; g_pop = 0; g_lw = 0;
+  m_skin[0]=$x9b6cff; m_skin[1]=$xffab45; m_skin[2]=$x4da3ff; m_skin[3]=$x8be04a; m_skin[4]=$xff5fa8; m_skin[5]=$xffd93d; m_skin[6]=$xe9e6de;
+);
+im_ok = 1; i_ = 0; loop(6, gfx_getimgdim(i_, w_, h_g); w_ < 1 ? im_ok = 0; i_ += 1; );
+!im_ok ? (
+  gfx_set(0.11,0.11,0.12,1); gfx_rect(0,0,gfx_w,gfx_h);
+  color(1); txt("FretChord images not found", 100, 340, 1080, 50, 34, 1, 1);
+  txt("Copy the 6 fretchord_*.png files next to the .jsfx file, then reload the plugin.", 100, 400, 1080, 40, 20, 1, 1);
+) : (
+im_k = sc > 1 ? 2 : 1; im_caps = im_k-1; im_mask = im_k+1;
 g_mx = (mouse_x-g_ox)/sc; g_my = (mouse_y-g_oy)/sc;
 g_click = (mouse_cap&1) && !(g_cap&1); g_rclick = (mouse_cap&2) && !(g_cap&2);
 !(mouse_cap&1) ? ( g_drag = 0; g_down ? ( push(g_down, 0); g_down = 0; ); );
 g_cap = mouse_cap;
 led_in ? ( g_tin = time_precise(); led_in = 0; );
 led_out ? ( g_tout = time_precise(); led_out = 0; );
+g_pck = g_click; g_pop ? ( g_click = 0; g_rclick = 0; );      // un menu ouvert capte les clics
 
-green(); gfx_rect(0,0,gfx_w,gfx_h);
+// --- decor fixe : redessine si la taille, la vue ou la couleur change
+g_build = g_lw != gfx_w || g_lh != gfx_h || g_lv != ui_view || g_lc != skin_rgb;
+g_build ? (
+  g_lc != skin_rgb || g_lk != im_k ? ( skin_apply(); g_lk = im_k; );
+  g_lw = gfx_w; g_lh = gfx_h; g_lv = ui_view; g_lc = skin_rgb;
+  gfx_setimgdim(11, gfx_w, gfx_h); gfx_dest = 11; gfx_a = 1; gfx_mode = 0;
+  gfx_blit(5, 1, 0, 0, 0, 1600, 1030, 0, 0, gfx_w, gfx_h);
+  pic(im_caps, 0,0,856,500, 18,80,856,500);
+  ui_view != 3 ? ( gfx_set(0.310,0.878,0.769,0.045); box(29,91,834,239); );
+  i_ = 0; loop(4, pic(im_caps, 640,510,34,34, i_&1 ? 1248 : -2, i_&2 ? 792 : -2, 34,34); i_ += 1; );
+  pic(im_caps, 690,510,44,44, 38,24,44,44);
+  pic(im_caps, 752,522,16,16, 1066,38,16,16); pic(im_caps, 752,522,16,16, 1148,38,16,16);
+  i_ = 0; loop(6, j_ = 0; loop(6, cap_pad(j_==0 ? 35 : 171+(j_-1)*142, 99+i_*80); j_ += 1; ); i_ += 1; );
+  h_g = ui_view == 1 ? 92 : ui_view == 2 ? 534 : 376;
+  n9(im_caps, 410,530,160,160, 26,21,38,49, 28, 884,90,368,h_g);
+  color(7); rbox(893,99,350,h_g-18,7);
+  gfx_dest = -1;
+);
+gfx_a = 1; gfx_mode = 2; gfx_blit(11, 1, 0, 0, 0, gfx_w, gfx_h, 0, 0, gfx_w, gfx_h); gfx_mode = 0;   // 2 : copie opaque
+g_now = time_precise();
 
 // --- en-tete
-logo(28, 20, 52);
-ink(); txt("FretChord", 92, 20, 150, 52, 36, 0, 0);
-rbox(252, 20, 404, 52, 8);
+font_(0, 36*sc*1.2); gfx_measurestr("FretChord", tw_, g_th); g_ts = 36*min(1, 146*sc/max(1,tw_));
+color(1); txt("Fret", 94, 20, 150, 52, g_ts, 0, 0); gfx_measurestr("Fret", tw_, g_th);
+color(3); txt("Chord", 94+tw_/sc, 20, 150, 52, g_ts, 0, 0);
 i_ = 0;
 loop(4,
-  i_ == ui_view ? ( hot(); rbox(256+i_*99, 24, 99, 44, 5); ink(); ) : ivory();
-  txt(i_==0 ? "Play" : i_==1 ? "Types" : i_==2 ? "Variations" : "Edit", 258+i_*99, 24, 95, 44, 15, 1, 1);
-  clicked(256+i_*99, 20, 99, 52) ? push(80+i_, 1);
+  key_(254+i_*103, 24, 95, 44, i_==0 ? "PLAY" : i_==1 ? "TYPES" : i_==2 ? "VARIATIONS" : "EDIT", 13, i_ == ui_view, 1) ? push(80+i_, 1);
   i_ += 1;
 );
-sprintf(#gs, "Controller: %s", ctl_mode==0 ? "Akai Fire" : ctl_mode==1 ? "MIDI keyboard" : "8x8 pads");
-btn(670, 20, 270, 52, #gs, 15, 0, 1) ? (
+key_(690, 24, 190, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : "CONTROLLER: 8x8 PADS", 12.5, 0, 1) ? (
   sprintf(#mn, "%sAkai Fire|%sMIDI keyboard|%s8x8 pads||%sFire pad colors and screen|%sLow brightness|%sMedium brightness|%sHigh brightness|Resend display to Fire||Restore default MIDI assignments",
     ctl_mode==0 ? "!" : "", ctl_mode==1 ? "!" : "", ctl_mode==2 ? "!" : "", fire_on ? "!" : "",
     fire_bri<45 ? "!" : "", fire_bri>=45 && fire_bri<80 ? "!" : "", fire_bri>=80 ? "!" : "");
-  gfx_x = cx_(670); gfx_y = cy_(72); r_ = gfx_showmenu(#mn);
+  gfx_x = cx_(690); gfx_y = cy_(72); r_ = gfx_showmenu(#mn);
   r_ >= 1 && r_ <= 3 ? ( ctl_mode = r_-1; slider_automate(ctl_mode); );
   r_ == 4 ? ( fire_on = !fire_on; slider_automate(fire_on); );
   r_ >= 5 && r_ <= 7 ? ( fire_bri = r_==5 ? 30 : r_==6 ? 60 : 100; slider_automate(fire_bri); );
   r_ == 8 ? push(77,1); r_ == 9 ? push(76,1);
 );
-btn(956, 20, 110, 52, "Panic", 15, 0, 1) ? push(62,1);
-g_now = time_precise();
-g_now-g_tin < 0.15 ? gfx_set(0.85,0.25,0.12,1) : gfx_set(0.078,0.129,0.110,0.35);
-gfx_circle(cx_(1092), cy_(46), floor(6*sc), 1, 1);
-g_now-g_tout < 0.15 ? gfx_set(0.85,0.25,0.12,1) : gfx_set(0.078,0.129,0.110,0.35);
-gfx_circle(cx_(1176), cy_(46), floor(6*sc), 1, 1);
-ink(); txt("MIDI in", 1104, 36, 60, 20, 14, 1, 0); txt("MIDI out", 1188, 36, 66, 20, 14, 1, 0);
+key_(888, 24, 74, 44, "SKIN", 13, 0, 1) ? ( g_pop = 1; g_pck = 0; );
+key_(970, 24, 80, 44, "PANIC", 13, 0, 6) ? push(62,1);
+g_now-g_tin < 0.15 ? pic(10, 216,146,28,28, 1060,32,28,28);
+g_now-g_tout < 0.15 ? pic(10, 216,146,28,28, 1142,32,28,28);
+color(4); txt("MIDI IN", 1087, 36, 58, 20, 12, 1, 0); txt("MIDI OUT", 1169, 36, 70, 20, 12, 1, 0);
 
 // --- manche
-gfx_set(0.129,0.106,0.098,1); rbox(28,90,836,480,10);
-ui_view != 3 ? ( gfx_set(0.176,0.145,0.133,1); rbox(28,90,836,240,10); box(28,310,836,20); );
 i_ = 0;
 loop(6,
   y_ = 90+i_*80;
-  gfx_set(0.725,0.698,0.643,1); box(28, y_+40-(i_+1)/2, 836, i_+1);
-  ivory(); box(146, y_, 8, 80);
-  j_ = 1; loop(4, gfx_set(0.553,0.522,0.467,1); box(154+j_*142-3, y_, 3, 80); j_ += 1; );
   j_ = 0;
   loop(6,
-    x_ = j_==0 ? 35 : 154+(j_-1)*142+17; w_ = 104;
+    x_ = j_==0 ? 35 : 171+(j_-1)*142; w_ = 104;
     b_ = 0;                                          // 1 = actif
     ui_view == 3 ? (
       s_g = 5-i_; f_ = j_==0 ? 0 : edit_pos+j_-1;
       b_ = m_edf[s_g] == f_;
-      l_ = m_nn[(m_open[s_g]+f_)%12]; c_ = b_ ? 3 : 5; fn_ = 1000+s_g*100+f_;
+      l_ = m_nn[(m_open[s_g]+f_)%12]; c_ = j_==0 ? 4 : 1; fn_ = 1000+s_g*100+f_;
     ) : i_ < 3 ? (
       k_g = i_*6+j_; fn_ = 21+k_g;
-      l_ = m_tn[m_asg[k_g]]; b_ = k_g == type_pad && sel_type < 100; c_ = b_ ? 3 : 2;
+      l_ = m_tn[m_asg[k_g]]; b_ = k_g == type_pad && sel_type < 100; c_ = 2;
     ) : (
-      k_g = (i_-3)*6+j_; fn_ = 1+k_g; b_ = k_g == root_pad; c_ = b_ ? 3 : 1;
+      k_g = (i_-3)*6+j_; fn_ = 1+k_g; b_ = k_g == root_pad; c_ = 1;
       p_ = m_padpc[k_g]; l_ = m_nn[p_];
       p_==1 ? l_ = "C#  Db" : p_==3 ? l_ = "D#  Eb" : p_==6 ? l_ = "F#  Gb" : p_==8 ? l_ = "G#  Ab" : p_==10 ? l_ = "A#  Bb";
     );
-    r_ = j_==0 ? 8 : 29;
-    b_ || play_fn == fn_ ? ( gfx_set(1,1,1,1); rbox(x_-2, y_+9, w_+4, 62, r_+2); );
-    color(c_); rbox(x_, y_+11, w_, 58, r_);
-    c_ == 5 ? ivory() : ink();
-    txt(l_, x_+8, y_+(ui_view==2 && i_<3 ? 8 : 11), w_-16, ui_view==2 && i_<3 ? 44 : 58, 25, 0, 1);
+    g_build ? cap_pad(x_, y_+9);
+    b_ || play_fn == fn_ ? (
+      pic(10, 135,5,164,120, x_-30, y_-21, 164, 120); cap_pad(x_, y_+9); pic(10, 90,140,104,60, x_, y_+9, 104, 60);
+      c_ = 5;
+    );
+    g_ty = ui_view==2 && i_<3 ? y_+4 : y_+8;
+    gfx_set(0,0,0,0.7); txt(l_, x_+8, g_ty+1.5, w_-16, ui_view==2 && i_<3 ? 44 : 56, 24, 0, 1);
+    color(c_); txt(l_, x_+8, g_ty, w_-16, ui_view==2 && i_<3 ? 44 : 56, 24, 0, 1);
     ui_view == 2 && i_ < 3 ? (
       sprintf(#gs, "%d / %d", m_var[sel_root*24+m_asg[k_g]]+1, m_vn[sel_root*24+m_asg[k_g]]);
-      txt(#gs, x_+8, y_+46, w_-16, 18, 13, 1, 1);
+      color(4); txt(#gs, x_+8, y_+41, w_-16, 18, 12, 1, 1);
     );
     clicked(x_-10, y_, w_+20, 80) ? press(fn_);
     ui_view != 3 ? menu_note(x_-10, y_, w_+20, 80, fn_);
@@ -1112,117 +1159,110 @@ loop(6,
 
 // --- ligne sous le manche
 learn_fn > 0 || learn_p > 0 ? (
-  hot(); rbox(28,580,836,44,8); ink();
+  color(3); rbox(28,580,836,42,8); color(0);
   txt(learn_fn > 0 ? "MIDI learn: play a note or hit a pad on your controller. Click here to cancel."
-                   : "MIDI learn: turn a knob on your controller. Click here to cancel.", 44, 580, 804, 44, 16, 1, 1);
-  clicked(28,580,836,44) ? push(2000,1);
+                   : "MIDI learn: turn a knob on your controller. Click here to cancel.", 44, 580, 804, 42, 16, 1, 1);
+  clicked(28,580,836,42) ? push(2000,1);
 ) : (
   ui_view == 3 ? (
-    btn(35,580,40,44,"<",20,0,1) ? push(59,1);
-    ink(); txt("Fret", 77, 580, 46, 44, 14, 1, 1);
-    btn(125,580,40,44,">",20,0,1) ? push(60,1);
-  ) : ( ink(); txt("Open strings", 28, 580, 126, 44, 14, 1, 1); );
-  ink(); j_ = 0;
-  loop(5, sprintf(#gs, "%d", (ui_view==3 ? edit_pos : 1)+j_); txt(#gs, 154+j_*142+17, 580, 104, 44, 20, 0, 1); j_ += 1; );
+    key_(38,582,40,38,"<",18,0,1) ? push(59,1);
+    color(4); txt("FRET", 80, 580, 42, 40, 12, 1, 1);
+    key_(124,582,40,38,">",18,0,1) ? push(60,1);
+  ) : ( color(4); txt("OPEN STRINGS", 28, 580, 118, 40, 12, 1, 1); );
+  color(1); j_ = 0;
+  loop(5, sprintf(#gs, "%d", (ui_view==3 ? edit_pos : 1)+j_); txt(#gs, 171+j_*142, 580, 104, 40, 19, 0, 1); j_ += 1; );
 );
 
 // --- panneau de droite
-ink(); rbox(884,90,368,534,10);
 ui_view == 1 ? (
-  ivory(); sprintf(#gs, "Type for pad “%s”", m_tn[m_asg[type_pad]]); txt(#gs, 908, 108, 320, 34, 24, 0, 0);
-  green(); txt("Select a green pad, then its new type.", 908, 142, 320, 22, 14, 1, 0);
+  color(1); sprintf(#gs, "Type for pad \"%s\"", m_tn[m_asg[type_pad]]); txt(#gs, 910, 104, 320, 34, 24, 0, 0);
+  color(3); txt("Select a type pad, then its new type.", 910, 140, 320, 22, 14, 1, 0);
   k_ui = 0;
   loop(24,
-    x_ = 908+(k_ui%4)*81; y_ = 178+floor(k_ui/4)*62;
-    m_asg[type_pad] == k_ui ? hot() : k_ui < 18 ? slate() : gfx_set(0.26,0.36,0.42,1);
-    rbox(x_,y_,75,54,6);
-    m_asg[type_pad] == k_ui ? ink() : ivory(); txt(m_tn[k_ui], x_+5, y_, 65, 54, 20, 0, 1);
-    clicked(x_,y_,75,54) ? press(110+k_ui);
+    x_ = 886+(k_ui%4)*93; y_ = 200+floor(k_ui/4)*59;
+    key_(x_,y_,85,48, m_tn[k_ui], 15, m_asg[type_pad] == k_ui, k_ui < 18 ? 2 : 1) ? press(110+k_ui);
     k_ui += 1;
   );
-  btn(908, 562, 320, 44, "Restore the 18 default types", 15, 1, 0) ? push(75,1);
+  key_(886, 566, 364, 44, "RESTORE THE 18 DEFAULT TYPES", 13, 0, 1) ? push(75,1);
 ) : ui_view == 2 ? (
-  g_name(#gn); ivory(); txt(#gn, 908, 104, 320, 44, 38, 0, 0);
+  g_name(#gn); color(1); txt(#gn, 910, 106, 320, 44, 38, 0, 0);
   sel_type < 100 ? (
-    green(); txt("The selected variation is saved for this chord.", 908, 150, 320, 22, 14, 1, 0);
+    color(3); txt("The selected variation is saved for this chord.", 910, 152, 320, 22, 14, 1, 0);
     n_ = m_vn[sel_root*24+sel_type]; k_ui = 0;
     loop(n_,
-      x_ = 908+(k_ui%2)*164; y_ = 186+floor(k_ui/2)*(n_ > 4 ? 142 : 208); h_g = n_ > 4 ? 134 : 200;
+      x_ = 908+(k_ui%2)*164; y_ = 186+floor(k_ui/2)*(n_ > 4 ? 140 : 208); h_g = n_ > 4 ? 132 : 198;
       p_ = m_vt+(sel_root*24+sel_type)*30+k_ui*6;
-      m_var[sel_root*24+sel_type] == k_ui ? ( hot(); rbox(x_-3,y_-3,162,h_g+6,9); );
-      slate(); rbox(x_,y_,156,h_g,7);
-      g_case(p_, #gs); ivory(); txt(#gs, x_+8, y_+6, 140, 24, 14, 1, 1);
+      m_var[sel_root*24+sel_type] == k_ui ? ( color(3); rbox(x_-2,y_-2,160,h_g+4,9); ) : ( color(8); rbox(x_-1,y_-1,158,h_g+2,8); );
+      gfx_set(sf_r*1.9,sf_g*1.9,sf_b*1.9,1); rbox(x_,y_,156,h_g,7);
+      g_case(p_, #gs); color(1); txt(#gs, x_+8, y_+6, 140, 24, 14, 1, 1);
       diagram(p_, x_+8, y_+42, 140, h_g-74, 0);
       clicked(x_,y_,156,h_g) ? press(90+k_ui);
       k_ui += 1;
     );
-  ) : ( green(); txt("USR chords have no variations.", 908, 150, 320, 22, 14, 1, 0); );
+  ) : ( color(3); txt("USR chords have no variations.", 910, 152, 320, 22, 14, 1, 0); );
 ) : (
-  g_name(#gn); ivory(); txt(#gn, 908, 104, 200, 92, 84, 0, 0);
+  g_name(#gn); color(1); txt(#gn, 910, 102, 200, 88, 78, 0, 0);
   ui_view == 3 ? sprintf(#gs, "USR %d", usr_slot+1)
   : sel_type < 100 ? sprintf(#gs, "Variation %d / %d", m_var[sel_root*24+sel_type]+1, m_vn[sel_root*24+sel_type]) : strcpy(#gs, "User chord");
-  green(); txt(#gs, 1108, 112, 120, 22, 15, 1, 2);
-  g_case(m_dsp, #gs); txt(#gs, 1108, 136, 120, 22, 15, 1, 2);
-  diagram(m_dsp, 908, 218, 320, 150, 1);
-  green(); txt("Notes sent", 908, 412, 320, 20, 14, 1, 0);
-  ivory(); j_ = 0;
+  color(3); txt(#gs, 1108, 114, 120, 22, 15, 1, 2);
+  g_case(m_dsp, #gs); txt(#gs, 1108, 138, 120, 22, 15, 1, 2);
+  diagram(m_dsp, 908, 214, 320, 145, 1);
+  color(3); txt("Notes sent", 910, 396, 320, 20, 13, 1, 0);
+  color(1); j_ = 0;
   loop(6,
     m_dsp[j_] > NO ? ( v_ = m_open[j_]+m_dsp[j_]+12*octave; sprintf(#gs, "%s%d", m_nn[v_%12], floor(v_/12)-1); ) : strcpy(#gs, "-");
-    txt(#gs, 908+j_*54, 434, 50, 30, 23, 0, 0); j_ += 1;
+    txt(#gs, 910+j_*54, 418, 50, 30, 22, 0, 0); j_ += 1;
   );
   ui_view == 0 ? (
-    btn(908,478,48,46,"<",20,4,1) ? push(57,1);
-    btn(964,478,208,46,"Play chord",16,1,0) ? press(74);
-    btn(1180,478,48,46,">",20,4,1) ? push(58,1);
+    key_(886,484,56,46,"<",20,0,1) ? push(57,1);
+    key_(952,484,232,46,"PLAY CHORD",14,play_fn == 74,1) ? press(74);
+    key_(1194,484,56,46,">",20,0,1) ? push(58,1);
     k_ui = 0;
     loop(4,
-      sprintf(#gs, "USR %d", k_ui+1); x_ = 908+k_ui*81;
-      f_ = g_usrfull(k_ui);
-      sel_type == 100+k_ui ? hot() : slate(); rbox(x_,536,77,46,6);
-      sel_type == 100+k_ui ? ink() : f_ ? ivory() : gfx_set(0.56,0.64,0.60,1);
-      txt(#gs, x_+4, 536, 69, 46, 15, 1, 1);
-      menu_note(x_,536,77,46,51+k_ui);
-      clicked(x_,536,77,46) ? press(51+k_ui);
+      sprintf(#gs, "USR %d", k_ui+1); x_ = 886+k_ui*93;
+      menu_note(x_,546,85,44,51+k_ui);
+      key_(x_,546,85,44,#gs,13, sel_type == 100+k_ui, g_usrfull(k_ui) ? 1 : 4) ? press(51+k_ui);
       k_ui += 1;
     );
-    green(); txt("User chords: create them in the Edit view", 908, 588, 320, 22, 13, 1, 1);
+    color(4); txt("Create user chords in the Edit view", 908, 598, 320, 22, 12.5, 1, 1);
   ) : (
     k_ui = 0;
     loop(4,
-      sprintf(#gs, g_usrfull(k_ui) ? "USR %d" : "%d empty", k_ui+1);
-      btn(908+k_ui*81, 478, 77, 42, #gs, 14, usr_slot==k_ui ? 3 : 4, usr_slot==k_ui ? 0 : 1) ? push(85+k_ui,1);
+      f_ = g_usrfull(k_ui);
+      sprintf(#gs, f_ ? "USR %d" : "%d EMPTY", k_ui+1);
+      key_(886+k_ui*93, 480, 85, 40, #gs, 12.5, usr_slot==k_ui, f_ ? 1 : 4) ? push(85+k_ui,1);
       k_ui += 1;
     );
-    sprintf(#gs, g_now-saved_t < 1.5 && saved_t > 0 ? "Saved to USR %d" : "Save to USR %d", usr_slot+1);
-    btn(908,528,320,42,#gs,16,1,0) ? push(71,1);
-    btn(908,578,157,36,"Listen",14,4,1) ? press(73);
-    btn(1071,578,157,36,"Clear all",14,4,1) ? push(72,1);
+    sprintf(#gs, g_now-saved_t < 1.5 && saved_t > 0 ? "SAVED TO USR %d" : "SAVE TO USR %d", usr_slot+1);
+    key_(886,530,364,40,#gs,13,g_now-saved_t < 1.5 && saved_t > 0,1) ? push(71,1);
+    key_(886,580,178,40,"LISTEN",13,0,1) ? press(73);
+    key_(1072,580,178,40,"CLEAR ALL",13,0,1) ? push(72,1);
   );
 );
 
 // --- reglages
-ink(); box(28,642,1224,2);
-txt("Strum",28,656,285,26,22,0,0); txt("Attack",341,656,285,26,22,0,0);
-txt("Hold",654,656,285,26,22,0,0); txt("Output",967,656,150,26,22,0,0);
-r_ = seg(28,690,285,3,strum_dir,"Down","Up","Alternate",""); r_ >= 0 ? ( strum_dir = r_; slider_automate(strum_dir); );
-r_ = seg(341,690,285,4,accent,"Normal","Acc. 1","Acc. 2","Acc. 3"); r_ >= 0 ? ( accent = r_; slider_automate(accent); );
-r_ = seg(654,690,285,3,hold_mode,"Normal","Tenuto","Staccato",""); r_ >= 0 ? ( hold_mode = r_; slider_automate(hold_mode); );
-r_ = seg(967,690,285,2,out_mode,"1 channel","1 per string","",""); r_ >= 0 ? ( out_mode = r_; slider_automate(out_mode); );
-sprintf(#gs, "%d ms", strum_ms); r_ = knob(1,28,748,285,"String delay",#gs,0,100,strum_ms); r_ != strum_ms ? ( strum_ms = r_; slider_automate(strum_ms); );
-sprintf(#gs, "%d", vel_base); r_ = knob(2,341,748,285,"Velocity",#gs,1,127,vel_base); r_ != vel_base ? ( vel_base = r_; slider_automate(vel_base); );
-sprintf(#gs, "%d %%", dur_pct); r_ = knob(3,654,748,285,"Staccato length",#gs,5,200,dur_pct); r_ != dur_pct ? ( dur_pct = r_; slider_automate(dur_pct); );
-sprintf(#gs, octave ? "%+d" : "0", octave); r_ = knob(4,967,748,285,"Octave",#gs,-1,1,octave); r_ != octave ? ( octave = r_; slider_automate(octave); );
-out_mode ? sprintf(#gs, "Channels %d to %d", out_chan, min(16,out_chan+5)) : sprintf(#gs, "Channel %d", out_chan);
-btn(1112,654,140,30,#gs,14,0,1) ? (
+bracket(28,"STRUM"); bracket(341,"ATTACK"); bracket(654,"HOLD"); bracket(967,"OUTPUT");
+// clic droit sur les touches : apprentissage des fonctions
+menu_note(134,672,55,46,41); menu_note(196,672,55,46,42); menu_note(258,672,55,46,47);
+menu_note(494,672,40,46,43); menu_note(540,672,40,46,44);
+menu_note(822,672,55,46,45); menu_note(884,672,55,46,46);
+r_ = seg(28,3,strum_dir,"DOWN","UP","ALT",""); r_ >= 0 ? ( strum_dir = r_; slider_automate(strum_dir); );
+r_ = seg(341,4,accent,"NORM","ACC 1","ACC 2","ACC 3"); r_ >= 0 ? ( accent = r_; slider_automate(accent); );
+r_ = seg(654,3,hold_mode,"NORMAL","TENUTO","STACC",""); r_ >= 0 ? ( hold_mode = r_; slider_automate(hold_mode); );
+r_ = seg(967,2,out_mode,"1 CHANNEL","1 PER STRING","",""); r_ >= 0 ? ( out_mode = r_; slider_automate(out_mode); );
+sprintf(#gs, "%d ms", strum_ms); r_ = knob(1,28,179,"String delay",#gs,0,100,strum_ms); r_ != strum_ms ? ( strum_ms = r_; slider_automate(strum_ms); );
+sprintf(#gs, "%d", vel_base); r_ = knob(2,341,179,"Velocity",#gs,1,127,vel_base); r_ != vel_base ? ( vel_base = r_; slider_automate(vel_base); );
+sprintf(#gs, "%d %%", dur_pct); r_ = knob(3,654,179,"Staccato",#gs,5,200,dur_pct); r_ != dur_pct ? ( dur_pct = r_; slider_automate(dur_pct); );
+sprintf(#gs, octave ? "%+d" : "0", octave); r_ = knob(4,967,96,"Octave",#gs,-1,1,octave); r_ != octave ? ( octave = r_; slider_automate(octave); );
+out_mode ? sprintf(#gs, "CH %d-%d", out_chan, min(16,out_chan+5)) : sprintf(#gs, "CH %d", out_chan);
+key_(1177,738,75,40,#gs,12,0,1) ? (
   strcpy(#mn, ""); k_ui = 1;
   loop(out_mode ? 11 : 16, sprintf(#gs, "%s%d%s", k_ui==out_chan ? "!" : "", k_ui, k_ui < (out_mode ? 11 : 16) ? "|" : ""); strcat(#mn, #gs); k_ui += 1; );
-  gfx_x = cx_(1112); gfx_y = cy_(684); r_ = gfx_showmenu(#mn); r_ > 0 ? ( out_chan = r_; slider_automate(out_chan); );
+  gfx_x = cx_(1177); gfx_y = cy_(780); r_ = gfx_showmenu(#mn); r_ > 0 ? ( out_chan = r_; slider_automate(out_chan); );
 );
 
-// clic droit dans les segments : apprentissage des fonctions
-menu_note(28,690,95,44,41); menu_note(123,690,95,44,42); menu_note(218,690,95,44,47);
-menu_note(412,690,71,44,43); menu_note(483,690,71,44,44);
-menu_note(749,690,95,44,45); menu_note(844,690,95,44,46);
+// --- menu SKIN, par-dessus le reste
+g_pop ? ( g_click = g_pck; g_pop == 1 ? skin_menu() : skin_palette(); g_click = 0; );
+);
 
 ui_dirty ? ( ui_dirty = 0; sliderchange(-1); );      // point d'annulation : le projet est marque modifie
-

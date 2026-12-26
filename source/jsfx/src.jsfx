@@ -1,5 +1,5 @@
 desc:FretChord - MIDI guitar chords (Akai Fire, keyboard, 8x8 pads)
-version: 1.2
+version: 1.3
 // FretChord : joue des accords de guitare a partir de deux gestes, la fondamentale puis le type.
 // A placer AVANT l'instrument, sur la meme piste. Mode d'emploi : FretChord-LISEZMOI.md
 //
@@ -23,6 +23,14 @@ slider11:fire_on=1<0,1,1{No,Yes}>-Fire: pad colors and screen
 slider12:fire_thr=80<1,127,1>-Fire: hard hit threshold
 slider13:fire_bus=2<2,16,1>-Fire: feedback MIDI bus
 slider14:fire_bri=60<10,100,1>-Fire: brightness (%)
+slider15:skin_rgb=16755525<0,16777215,1>-Skin: colour (RGB)
+
+filename:0,fretchord_caps1.png
+filename:1,fretchord_caps2.png
+filename:2,fretchord_mask1.png
+filename:3,fretchord_mask2.png
+filename:4,fretchord_knob.png
+filename:5,fretchord_panel.png
 
 in_pin:none
 out_pin:none

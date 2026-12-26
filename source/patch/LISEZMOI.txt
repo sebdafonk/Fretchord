@@ -1,0 +1,5 @@
+Le VST3 1.3.0 publie dans downloads/ n'a pas ete recompile : c'est le binaire 1.2.1 dont le script a ete remplace.
+  python3 patch.py FretChord-1.2.1.vst3 ../fretchord_vst.jsfx FretChord.vst3
+stub.c fait la meme chose que scriptText() dans plugin.cpp. Les adresses ne valent que pour ce binaire 1.2.1.
+A la prochaine compilation complete (voir ../CMakeLists.txt), ce dossier devient inutile.
+Il faut MinGW-w64 et le module Python pefile.

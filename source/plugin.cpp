@@ -29,6 +29,23 @@ static double nowMs() { return std::chrono::duration<double, std::milli>(std::ch
 static std::wstring wide(const std::string& s) { int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0); std::wstring w((size_t)n, 0); MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n); return w; }
 static HINSTANCE thisModule() { HMODULE m = nullptr; GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)&thisModule, &m); return m; }
 
+// Le script, avec le chemin des images : ...\\FretChord.vst3\\Contents\\Resources
+static const char* scriptText() {
+    static std::string s;
+    if (!s.empty()) return s.c_str();
+    s = kScript;
+    wchar_t w[1024]; DWORD n = GetModuleFileNameW(thisModule(), w, 1024);
+    std::wstring d(w, n < 1024 ? n : 0);
+    for (int i = 0; i < 2; ++i) { size_t k = d.find_last_of(L"\\/"); d.resize(k == d.npos ? 0 : k); }   // x86_64-win, puis Contents
+    if (d.empty()) return s.c_str();
+    int m = WideCharToMultiByte(CP_UTF8, 0, d.data(), (int)d.size(), nullptr, 0, nullptr, nullptr);
+    std::string u((size_t)m, 0); WideCharToMultiByte(CP_UTF8, 0, d.data(), (int)d.size(), &u[0], m, nullptr, nullptr);
+    std::replace(u.begin(), u.end(), '\\', '/');
+    size_t k = s.find("//@RES@");
+    if (k != s.npos) s.replace(k, 7, "strcpy(#res, \"" + u + "/Resources/fretchord_\");");
+    return s.c_str();
+}
+
 class FretChord : public SingleComponentEffect, public IMidiMapping {
 public:
     static FUnknown* createInstance(void*) { return (IAudioProcessor*)new FretChord; }
@@ -51,7 +68,7 @@ public:
 
         ysfx_config_t* cfg = ysfx_config_new();
         { static std::mutex lm; std::lock_guard<std::mutex> g(lm);
-          fx = ysfx_new(cfg); ysfx_embedded_source = kScript;
+          fx = ysfx_new(cfg); ysfx_embedded_source = scriptText();
           bool ok = ysfx_load_file(fx, "embedded", 0) && ysfx_compile(fx, 0);
           ysfx_config_free(cfg);
           if (!ok) return kResultFalse; }
@@ -390,5 +407,5 @@ private:
 IPlugView* PLUGIN_API FretChord::createView(FIDString name) { return name && !strcmp(name, ViewType::kEditor) && fx ? new View(this) : nullptr; }
 
 BEGIN_FACTORY_DEF("DAFONK", "https://github.com/sebdafonk/Fretchord", "")
-DEF_CLASS2(INLINE_UID_FROM_FUID(kUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "FretChord", 0, "Instrument|Tools", "1.2.1", kVstVersionString, FretChord::createInstance)
+DEF_CLASS2(INLINE_UID_FROM_FUID(kUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "FretChord", 0, "Instrument|Tools", "1.3.0", kVstVersionString, FretChord::createInstance)
 END_FACTORY
