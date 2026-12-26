@@ -1091,7 +1091,7 @@ led_in ? ( g_tin = time_precise(); led_in = 0; );
 led_out ? ( g_tout = time_precise(); led_out = 0; );
 g_pck = g_click; g_pop ? ( g_click = 0; g_rclick = 0; );      // un menu ouvert capte les clics
 g_lclick = 0;
-g_learn && g_click && !(g_my < 80 && g_mx < 976) ? ( g_lclick = 1; g_click = 0; );
+g_learn && g_click && !(g_my < 80 && (g_mx < 943 || g_mx > 1095)) ? ( g_lclick = 1; g_click = 0; );
 
 // --- decor fixe : redessine si la taille, la vue ou la couleur change
 g_build = g_lw != gfx_w || g_lh != gfx_h || g_lv != ui_view || g_lc != skin_rgb;
@@ -1104,7 +1104,7 @@ g_build ? (
   ui_view != 3 ? ( gfx_set(0.310,0.878,0.769,0.045); box(29,91,834,239); );
   i_ = 0; loop(4, pic(im_caps, 640,510,34,34, i_&1 ? 1248 : -2, i_&2 ? 792 : -2, 34,34); i_ += 1; );
   pic(im_caps, 690,510,44,44, 38,24,44,44);
-  pic(im_caps, 752,522,16,16, 1066,38,16,16); pic(im_caps, 752,522,16,16, 1148,38,16,16);
+  pic(im_caps, 752,522,16,16, 1022,26,16,16); pic(im_caps, 752,522,16,16, 1022,48,16,16);
   i_ = 0; loop(6, j_ = 0; loop(6, cap_pad(j_==0 ? 35 : 171+(j_-1)*142, 99+i_*80); j_ += 1; ); i_ += 1; );
   h_g = ui_view == 1 ? 92 : ui_view == 2 ? 534 : 376;
   n9(im_caps, 410,530,160,160, 26,21,38,49, 28, 884,90,368,h_g);
@@ -1123,25 +1123,32 @@ loop(4,
   key_(254+i_*95, 24, 88, 44, i_==0 ? "PLAY" : i_==1 ? "TYPES" : i_==2 ? "VARIATIONS" : "EDIT", 13, i_ == ui_view, 1) ? push(80+i_, 1);
   i_ += 1;
 );
-key_(648, 24, 160, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : "CONTROLLER: 8x8 PADS", 12, 0, 1) ? (
+key_(640, 24, 148, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : "CONTROLLER: 8x8 PADS", 12, 0, 1) ? (
   sprintf(#mn, "%sAkai Fire|%sMIDI keyboard|%s8x8 pads||%sFire pad colors and screen|%sLow brightness|%sMedium brightness|%sHigh brightness|Resend display to Fire||Restore default MIDI assignments||%sConnect to Fire directly|#%s",
     ctl_mode==0 ? "!" : "", ctl_mode==1 ? "!" : "", ctl_mode==2 ? "!" : "", fire_on ? "!" : "",
     fire_bri<45 ? "!" : "", fire_bri>=45 && fire_bri<80 ? "!" : "", fire_bri>=80 ? "!" : "", fire_direct ? "!" : "",
     !fire_direct ? "Off: the Fire goes through your host" : vst_in && vst_out ? "Fire connected" : vst_in || vst_out ? "Fire partly connected: port in use elsewhere" : "Fire not found, or in use by another program");
-  gfx_x = cx_(648); gfx_y = cy_(72); r_ = gfx_showmenu(#mn);
+  gfx_x = cx_(640); gfx_y = cy_(72); r_ = gfx_showmenu(#mn);
   r_ >= 1 && r_ <= 3 ? ( ctl_mode = r_-1; slider_automate(ctl_mode); );
   r_ == 4 ? ( fire_on = !fire_on; slider_automate(fire_on); );
   r_ >= 5 && r_ <= 7 ? ( fire_bri = r_==5 ? 30 : r_==6 ? 60 : 100; slider_automate(fire_bri); );
   r_ == 8 ? push(77,1); r_ == 9 ? push(76,1);
   r_ == 10 ? ( fire_direct = !fire_direct; slider_automate(fire_direct); );
 );
-key_(816, 24, 88, 44, "MIDI LEARN", 12, g_learn, 1) ? ( g_learn = !g_learn; push(2000,1); );
-key_(912, 24, 60, 44, "SKIN", 13, 0, 1) ? ( g_pop = 1; g_pck = 0; );
-menu_note(980, 24, 72, 44, 62);
-key_(980, 24, 72, 44, "PANIC", 13, 0, 6) ? push(62,1);
-g_now-g_tin < 0.15 ? pic(10, 216,146,28,28, 1060,32,28,28);
-g_now-g_tout < 0.15 ? pic(10, 216,146,28,28, 1142,32,28,28);
-color(4); txt("MIDI IN", 1087, 36, 58, 20, 12, 1, 0); txt("MIDI OUT", 1169, 36, 70, 20, 12, 1, 0);
+key_(794, 24, 84, 44, "MIDI LEARN", 12, g_learn, 1) ? ( g_learn = !g_learn; push(2000,1); );
+key_(884, 24, 56, 44, "SKIN", 13, 0, 1) ? ( g_pop = 1; g_pck = 0; );
+menu_note(946, 24, 66, 44, 62);
+key_(946, 24, 66, 44, "PANIC", 13, 0, 6) ? push(62,1);
+g_now-g_tin < 0.15 ? pic(10, 216,146,28,28, 1016,20,28,28);
+g_now-g_tout < 0.15 ? pic(10, 216,146,28,28, 1016,42,28,28);
+color(4); txt("MIDI IN", 1042, 24, 57, 20, 12, 1, 0); txt("MIDI OUT", 1042, 46, 57, 20, 12, 1, 0);
+key_(1104, 24, 76, 44, "MANUAL", 13, g_pop == 3, 1) ? (
+  gfx_x = cx_(1104); gfx_y = cy_(72); r_ = gfx_showmenu("English|Français");
+  r_ > 0 ? ( gfx_showmenu(r_ == 2 ? "@fr" : "@en") == 1 ? gfx_showmenu("#The PDF could not be opened: see FretChord.vst3/Contents/Resources"); );
+);
+key_(1188, 24, 56, 44, "", 13, 0, 1) ? ( gfx_showmenu("@ko") == 1 ? gfx_showmenu("#ko-fi.com/dafonk"); );
+pic(im_caps, 700,600,28,26, 1202,30,28,26);
+color(4); txt("DONATE", 1180, 70, 72, 14, 9.5, 1, 1);
 
 // --- manche
 i_ = 0;

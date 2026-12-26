@@ -45,17 +45,22 @@ r("(\n  g_rclick && inb(x,y,w,h) ? (\n    g_rclick = 0; r = has_cc(p);","(\n  g_
 r("  f = floor(p*60+0.5); gfx_a = 1;",'  g_learn ? ( a = has_cc(id); a >= 0 ? sprintf(#kv, "CC %d", a) : strcpy(#kv, "No CC"); learn_p > 0 && (learn_p&15) == id ? strcpy(#kv, "..."); val = #kv; );\n  f = floor(p*60+0.5); gfx_a = 1;')
 r("g_pck = g_click; g_pop ? ( g_click = 0; g_rclick = 0; );      // un menu ouvert capte les clics","""g_pck = g_click; g_pop ? ( g_click = 0; g_rclick = 0; );      // un menu ouvert capte les clics
 g_lclick = 0;
-g_learn && g_click && !(g_my < 80 && g_mx < 976) ? ( g_lclick = 1; g_click = 0; );""")
+g_learn && g_click && !(g_my < 80 && (g_mx < 943 || g_mx > 1095)) ? ( g_lclick = 1; g_click = 0; );""")
+# --- manuel
+i=s.index('//<VISIONNEUSE'); s=s[:i]+s[s.index('//>\n',i)+4:]      # le VST ouvre le vrai PDF : voir View::menu
+r(" : g_pop == 2 ? skin_palette() : g_pop == 3 ? man_view() : donate_view();"," : skin_palette();")
+i=s.index('  r_ > 0 ? ( g_man'); s=s[:i]+'''  r_ > 0 ? ( gfx_showmenu(r_ == 2 ? "@fr" : "@en") == 1 ? gfx_showmenu("#The PDF could not be opened: see FretChord.vst3/Contents/Resources"); );\n'''+s[s.index('\n',i)+1:]
+r('g_pop == 4, 1) ? ( g_pop = 4; g_pck = 0; );                      //@DONATE@','0, 1) ? ( gfx_showmenu("@ko") == 1 ? gfx_showmenu("#ko-fi.com/dafonk"); );')
 # --- en-tete
 r("key_(254+i_*103, 24, 95, 44,","key_(254+i_*95, 24, 88, 44,")
-r('key_(690, 24, 190, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : "CONTROLLER: 8x8 PADS", 12.5,','key_(648, 24, 160, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : "CONTROLLER: 8x8 PADS", 12,')
+r('key_(676, 24, 170, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : "CONTROLLER: 8x8 PADS", 12.5,','key_(640, 24, 148, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : "CONTROLLER: 8x8 PADS", 12,')
 r("Restore default MIDI assignments\",","Restore default MIDI assignments||%sConnect to Fire directly|#%s\",")
 r('fire_bri>=80 ? "!" : "");','''fire_bri>=80 ? "!" : "", fire_direct ? "!" : "",
     !fire_direct ? "Off: the Fire goes through your host" : vst_in && vst_out ? "Fire connected" : vst_in || vst_out ? "Fire partly connected: port in use elsewhere" : "Fire not found, or in use by another program");''')
-r("gfx_x = cx_(690);","gfx_x = cx_(648);")
+r("gfx_x = cx_(676);","gfx_x = cx_(640);")
 r("  r_ == 8 ? push(77,1); r_ == 9 ? push(76,1);\n","  r_ == 8 ? push(77,1); r_ == 9 ? push(76,1);\n  r_ == 10 ? ( fire_direct = !fire_direct; slider_automate(fire_direct); );\n")
-r('key_(888, 24, 74, 44, "SKIN"','key_(816, 24, 88, 44, "MIDI LEARN", 12, g_learn, 1) ? ( g_learn = !g_learn; push(2000,1); );\nkey_(912, 24, 60, 44, "SKIN"')
-r('key_(970, 24, 80, 44, "PANIC"','menu_note(980, 24, 72, 44, 62);\nkey_(980, 24, 72, 44, "PANIC"')
+r('key_(854, 24, 66, 44, "SKIN"','key_(794, 24, 84, 44, "MIDI LEARN", 12, g_learn, 1) ? ( g_learn = !g_learn; push(2000,1); );\nkey_(884, 24, 56, 44, "SKIN"')
+r('key_(928, 24, 72, 44, "PANIC"','menu_note(946, 24, 66, 44, 62);\nkey_(946, 24, 66, 44, "PANIC"')
 # --- manche
 r("    g_ty = ui_view==2 && i_<3 ? y_+4 : y_+8;","    learn_fn == fn_ && ui_view != 3 ? ( gfx_set(0.9,0.9,0.9,1); rbox(x_+3, y_+11, 98, 50, 7); c_ = 0; );\n    sm_ = (ui_view==2 && i_<3) || (g_learn && ui_view!=3);\n    g_ty = sm_ ? y_+4 : y_+8;")
 r("gfx_set(0,0,0,0.7); txt(l_, x_+8, g_ty+1.5, w_-16, ui_view==2 && i_<3 ? 44 : 56, 24, 0, 1);","c_ ? ( gfx_set(0,0,0,0.7); txt(l_, x_+8, g_ty+1.5, w_-16, sm_ ? 44 : 56, 24, 0, 1); );")

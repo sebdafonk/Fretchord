@@ -276,6 +276,33 @@ function skin_palette() local(k a b c d)
   g_click && !inb(776,74,300,370) ? ( g_pop = 0; g_click = 0; g_pdrag = 0; );
 );
 
+//<VISIONNEUSE : un JSFX ne peut pas ouvrir de fichier, le manuel s'affiche donc dans la fenetre
+function man_btn(x y w h str on) ( frame(x,y,w,h,8,8,7); color(on ? 1 : 8); txt(str, x+4, y, w-8, h, 24, 1, 1); on && clicked(x,y,w,h); );
+function man_view() local(w h)
+(
+  gfx_set(0,0,0,0.88); gfx_rect(0,0,gfx_w,gfx_h);
+  gfx_getimgdim(g_man+g_pg, w, h);
+  w < 1 ? ( color(1); txt("Manual pages not found: copy the fretchord_man_*.png files next to the .jsfx file.", 140, 380, 1000, 40, 16, 1, 1); ) : (
+    gfx_a = 1; gfx_mode = 0; gfx_blit(g_man+g_pg, 1, 0, 0, 0, w, h, cx_(90), cy_(23), cx_(1190)-cx_(90), cy_(801)-cy_(23));
+  );
+  man_btn(16,372,60,80,"<",g_pg > 0) ? g_pg -= 1;
+  man_btn(1204,372,60,80,">",g_pg < 6) ? g_pg += 1;
+  mouse_wheel != 0 ? ( g_pg = max(0, min(6, g_pg + (mouse_wheel < 0 ? 1 : -1))); mouse_wheel = 0; );
+  color(1); sprintf(#gs, "%d / 7", g_pg+1); txt(#gs, 1200, 458, 68, 24, 14, 1, 1);
+  man_btn(1204,23,60,52,"x",1) ? g_pop = 0;
+);
+function donate_view()
+(
+  gfx_set(0,0,0,0.4); box(343,293,600,236); frame(340,290,600,236,10,8,7);
+  pic(im_caps, 700,600,28,26, 626,308,28,26);
+  color(1); txt("Support FretChord", 360, 340, 560, 36, 24, 0, 1);
+  color(3); txt("ko-fi.com/dafonk", 360, 382, 560, 40, 28, 0, 1);
+  color(4); txt("A Reaper script cannot open a web page: type this address in your browser.", 360, 428, 560, 24, 13, 1, 1);
+  color(3); rbox(560,466,160,42,7); color(0); txt("OK", 560, 466, 160, 42, 15, 1, 1);
+  clicked(560,466,160,42) ? g_pop = 0;
+  g_click && !inb(340,290,600,236) ? g_pop = 0;
+);
+//>
 // ================================================================ dessin
 !g_init ? (
   g_init = 1; m_fk = 20000; m_n9 = 20100; m_skin = 20200; g_drag = 0; g_down = 0; g_pop = 0; g_lw = 0;
@@ -307,7 +334,7 @@ g_build ? (
   ui_view != 3 ? ( gfx_set(0.310,0.878,0.769,0.045); box(29,91,834,239); );
   i_ = 0; loop(4, pic(im_caps, 640,510,34,34, i_&1 ? 1248 : -2, i_&2 ? 792 : -2, 34,34); i_ += 1; );
   pic(im_caps, 690,510,44,44, 38,24,44,44);
-  pic(im_caps, 752,522,16,16, 1066,38,16,16); pic(im_caps, 752,522,16,16, 1148,38,16,16);
+  pic(im_caps, 752,522,16,16, 1022,26,16,16); pic(im_caps, 752,522,16,16, 1022,48,16,16);
   i_ = 0; loop(6, j_ = 0; loop(6, cap_pad(j_==0 ? 35 : 171+(j_-1)*142, 99+i_*80); j_ += 1; ); i_ += 1; );
   h_g = ui_view == 1 ? 92 : ui_view == 2 ? 534 : 376;
   n9(im_caps, 410,530,160,160, 26,21,38,49, 28, 884,90,368,h_g);
@@ -326,21 +353,28 @@ loop(4,
   key_(254+i_*103, 24, 95, 44, i_==0 ? "PLAY" : i_==1 ? "TYPES" : i_==2 ? "VARIATIONS" : "EDIT", 13, i_ == ui_view, 1) ? push(80+i_, 1);
   i_ += 1;
 );
-key_(690, 24, 190, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : "CONTROLLER: 8x8 PADS", 12.5, 0, 1) ? (
+key_(676, 24, 170, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : "CONTROLLER: 8x8 PADS", 12.5, 0, 1) ? (
   sprintf(#mn, "%sAkai Fire|%sMIDI keyboard|%s8x8 pads||%sFire pad colors and screen|%sLow brightness|%sMedium brightness|%sHigh brightness|Resend display to Fire||Restore default MIDI assignments",
     ctl_mode==0 ? "!" : "", ctl_mode==1 ? "!" : "", ctl_mode==2 ? "!" : "", fire_on ? "!" : "",
     fire_bri<45 ? "!" : "", fire_bri>=45 && fire_bri<80 ? "!" : "", fire_bri>=80 ? "!" : "");
-  gfx_x = cx_(690); gfx_y = cy_(72); r_ = gfx_showmenu(#mn);
+  gfx_x = cx_(676); gfx_y = cy_(72); r_ = gfx_showmenu(#mn);
   r_ >= 1 && r_ <= 3 ? ( ctl_mode = r_-1; slider_automate(ctl_mode); );
   r_ == 4 ? ( fire_on = !fire_on; slider_automate(fire_on); );
   r_ >= 5 && r_ <= 7 ? ( fire_bri = r_==5 ? 30 : r_==6 ? 60 : 100; slider_automate(fire_bri); );
   r_ == 8 ? push(77,1); r_ == 9 ? push(76,1);
 );
-key_(888, 24, 74, 44, "SKIN", 13, 0, 1) ? ( g_pop = 1; g_pck = 0; );
-key_(970, 24, 80, 44, "PANIC", 13, 0, 6) ? push(62,1);
-g_now-g_tin < 0.15 ? pic(10, 216,146,28,28, 1060,32,28,28);
-g_now-g_tout < 0.15 ? pic(10, 216,146,28,28, 1142,32,28,28);
-color(4); txt("MIDI IN", 1087, 36, 58, 20, 12, 1, 0); txt("MIDI OUT", 1169, 36, 70, 20, 12, 1, 0);
+key_(854, 24, 66, 44, "SKIN", 13, 0, 1) ? ( g_pop = 1; g_pck = 0; );
+key_(928, 24, 72, 44, "PANIC", 13, 0, 6) ? push(62,1);
+g_now-g_tin < 0.15 ? pic(10, 216,146,28,28, 1016,20,28,28);
+g_now-g_tout < 0.15 ? pic(10, 216,146,28,28, 1016,42,28,28);
+color(4); txt("MIDI IN", 1042, 24, 57, 20, 12, 1, 0); txt("MIDI OUT", 1042, 46, 57, 20, 12, 1, 0);
+key_(1104, 24, 76, 44, "MANUAL", 13, g_pop == 3, 1) ? (
+  gfx_x = cx_(1104); gfx_y = cy_(72); r_ = gfx_showmenu("English|Français");
+  r_ > 0 ? ( g_man = r_ == 2 ? 6 : 13; g_pg = 0; g_pop = 3; g_pck = 0; );                    //@MANUAL@
+);
+key_(1188, 24, 56, 44, "", 13, g_pop == 4, 1) ? ( g_pop = 4; g_pck = 0; );                      //@DONATE@
+pic(im_caps, 700,600,28,26, 1202,30,28,26);
+color(4); txt("DONATE", 1180, 70, 72, 14, 9.5, 1, 1);
 
 // --- manche
 i_ = 0;
@@ -486,7 +520,7 @@ key_(1177,738,75,40,#gs,12,0,1) ? (
 );
 
 // --- menu SKIN, par-dessus le reste
-g_pop ? ( g_click = g_pck; g_pop == 1 ? skin_menu() : skin_palette(); g_click = 0; );
+g_pop ? ( g_click = g_pck; g_pop == 1 ? skin_menu() : g_pop == 2 ? skin_palette() : g_pop == 3 ? man_view() : donate_view(); g_click = 0; );
 );
 
 ui_dirty ? ( ui_dirty = 0; sliderchange(-1); );      // point d'annulation : le projet est marque modifie

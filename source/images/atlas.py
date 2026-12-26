@@ -18,6 +18,8 @@ JS=r'''async K=>{
  n9(IM.key,20,520,60,44,KEY);n9(IM.keyd,130,520,60,44,KEY);n9(IM.pad,240,520,104,60,KEY);n9(IM.bez,410,530,160,160,BEZ,1.35);
  g.drawImage(IM.scr,640,510,34,34);g.drawImage(IM.logo,690,510,44,44);led(760,530,0,'#ffffff',5);
  for(let i=0;i<=10;i++){const a=(135+27*i)*Math.PI/180,d=58;g.strokeStyle='#80828a';g.lineWidth=2.2;g.beginPath();g.moveTo(860+Math.cos(a)*d*.68,570+Math.sin(a)*d*.68);g.lineTo(860+Math.cos(a)*d*.82,570+Math.sin(a)*d*.82);g.stroke()}
+ // coeur (Donate) : 28 x 26 en (700,600)
+ g.fillStyle='#ff5f6b';g.beginPath();g.moveTo(714,624);g.bezierCurveTo(706,617,701.5,612.5,701.5,607.5);g.bezierCurveTo(701.5,603.5,704.5,601,708,601);g.bezierCurveTo(710.6,601,712.8,602.4,714,604.6);g.bezierCurveTo(715.2,602.4,717.4,601,720,601);g.bezierCurveTo(723.5,601,726.5,603.5,726.5,607.5);g.bezierCurveTo(726.5,612.5,722,617,714,624);g.fill();
  const mask=mk(520,240);
  const glow=(x,y,w,h)=>{g.save();g.shadowColor='rgba(255,255,255,.8)';g.shadowBlur=17*K;g.fillStyle='#fff';rr(x-2.5,y-2.5,w+5,h+5,10);g.fill();g.restore()};
  glow(35,35,60,44);glow(165,35,104,60);

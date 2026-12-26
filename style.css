@@ -30,5 +30,5 @@ code{font:15px/1.4 Consolas,Menlo,monospace;overflow-wrap:anywhere}
 #manuals{padding-top:64px;padding-bottom:72px}
 .links{display:flex;flex-wrap:wrap;gap:10px 32px;margin:0;font-weight:700;font-size:20px}.links a{padding:8px 0}
 footer{border-top:2px solid var(--ink);padding-top:20px;padding-bottom:40px;font-size:16px}footer p{margin:0 0 6px}
-@media(max-width:760px){nav{gap:0}nav a{padding:10px 8px;font-size:16px}nav a:last-child{padding-right:0}.brand{font-size:24px}.cols,.two,.pair{grid-template-columns:minmax(0,1fr)}.hero{padding-top:16px;padding-bottom:56px}.pair{padding-top:56px;padding-bottom:56px}.dark{padding:56px 0}.shot{border-width:3px}}
+@media(max-width:760px){nav{gap:0}nav a{padding:10px 5px;font-size:15px}nav a:last-child{padding-right:0}.brand{font-size:22px}.top{gap:10px}.cols,.two,.pair{grid-template-columns:minmax(0,1fr)}.hero{padding-top:16px;padding-bottom:56px}.pair{padding-top:56px;padding-bottom:56px}.dark{padding:56px 0}.shot{border-width:3px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

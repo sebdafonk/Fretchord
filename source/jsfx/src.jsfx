@@ -31,6 +31,20 @@ filename:2,fretchord_mask1.png
 filename:3,fretchord_mask2.png
 filename:4,fretchord_knob.png
 filename:5,fretchord_panel.png
+filename:6,fretchord_man_fr1.png
+filename:7,fretchord_man_fr2.png
+filename:8,fretchord_man_fr3.png
+filename:9,fretchord_man_fr4.png
+filename:10,fretchord_man_fr5.png
+filename:11,fretchord_man_fr6.png
+filename:12,fretchord_man_fr7.png
+filename:13,fretchord_man_en1.png
+filename:14,fretchord_man_en2.png
+filename:15,fretchord_man_en3.png
+filename:16,fretchord_man_en4.png
+filename:17,fretchord_man_en5.png
+filename:18,fretchord_man_en6.png
+filename:19,fretchord_man_en7.png
 
 in_pin:none
 out_pin:none

@@ -13,6 +13,7 @@
 #include "fire.h"
 #include "script.h"
 #include <windowsx.h>
+#include <shellapi.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -29,21 +30,30 @@ static double nowMs() { return std::chrono::duration<double, std::milli>(std::ch
 static std::wstring wide(const std::string& s) { int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0); std::wstring w((size_t)n, 0); MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n); return w; }
 static HINSTANCE thisModule() { HMODULE m = nullptr; GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)&thisModule, &m); return m; }
 
-// Le script, avec le chemin des images : ...\\FretChord.vst3\\Contents\\Resources
+// Dossier des images et des manuels : FretChord.vst3/Contents/Resources
+static std::wstring resourceDir() {
+    wchar_t w[1024]; DWORD n = GetModuleFileNameW(thisModule(), w, 1024);
+    std::wstring d(w, n < 1024 ? n : 0);
+    for (int i = 0; i < 2; ++i) { size_t k = d.find_last_of(L"\\/"); d.resize(k == d.npos ? 0 : k); }   // x86_64-win, puis Contents
+    return d.empty() ? d : d + L"\\Resources\\";
+}
+// Le script, avec le chemin des images
 static const char* scriptText() {
     static std::string s;
     if (!s.empty()) return s.c_str();
     s = kScript;
-    wchar_t w[1024]; DWORD n = GetModuleFileNameW(thisModule(), w, 1024);
-    std::wstring d(w, n < 1024 ? n : 0);
-    for (int i = 0; i < 2; ++i) { size_t k = d.find_last_of(L"\\/"); d.resize(k == d.npos ? 0 : k); }   // x86_64-win, puis Contents
-    if (d.empty()) return s.c_str();
+    std::wstring d = resourceDir(); if (d.empty()) return s.c_str();
     int m = WideCharToMultiByte(CP_UTF8, 0, d.data(), (int)d.size(), nullptr, 0, nullptr, nullptr);
     std::string u((size_t)m, 0); WideCharToMultiByte(CP_UTF8, 0, d.data(), (int)d.size(), &u[0], m, nullptr, nullptr);
     std::replace(u.begin(), u.end(), '\\', '/');
     size_t k = s.find("//@RES@");
-    if (k != s.npos) s.replace(k, 7, "strcpy(#res, \"" + u + "/Resources/fretchord_\");");
+    if (k != s.npos) s.replace(k, 7, "strcpy(#res, \"" + u + "fretchord_\");");
     return s.c_str();
+}
+// Manuel ou page de dons : gfx_showmenu("@fr"), "@en", "@ko". Renvoie 2 si c'est ouvert, 1 sinon.
+static int32_t openExternal(char k) {
+    std::wstring t = k == 'k' ? std::wstring(L"https://ko-fi.com/dafonk") : resourceDir() + (k == 'f' ? L"FretChord-Manuel.pdf" : L"FretChord-Manual.pdf");
+    return (INT_PTR)ShellExecuteW(nullptr, L"open", t.c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32 ? 2 : 1;
 }
 
 class FretChord : public SingleComponentEffect, public IMidiMapping {
@@ -365,6 +375,7 @@ private:
         p->release(); release();
     }
     static int32_t menu(void* u, const char* spec, int32_t x, int32_t y) {
+        if (spec[0] == '@') return openExternal(spec[1]);
         View* v = (View*)u; HMENU m = CreatePopupMenu(); std::string s(spec), it; int id = 0; size_t a = 0;
         for (;;) {
             size_t e = s.find('|', a); it = s.substr(a, e == s.npos ? s.npos : e - a);
