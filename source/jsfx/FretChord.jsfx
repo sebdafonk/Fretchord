@@ -570,23 +570,29 @@ function a_unpress(fn t) local(j best)
 // ================================================================ Akai Fire
 function led(i r g b) ( i *= 3; m_led[i] = r; m_led[i+1] = g; m_led[i+2] = b; );
 
-function fire_leds() local(i fn p on j any)
+function fire_leds() local(i fn p on j any t pc)
 (
+  // Une couleur par famille ; dièses plus sombres ; blanc = choisi ou activé.
   i = 0;
   loop(64,
     fn = m_mapn[54+i];
     fn >= 1 && fn <= 18 ? (
-      fn-1 == root_pad ? led(i,127,32,2) : led(i,46,38,22);
+      pc = m_padpc[fn-1];
+      fn-1 == root_pad ? led(i,127,127,127) : pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10 ? led(i,20,13,0) : led(i,75,55,0);
     ) : fn >= 21 && fn <= 38 ? (
-      fn == play_fn ? led(i,127,90,60) : fn-21 == type_pad && sel_type < 100 ? led(i,127,32,2) : led(i,4,48,22);
+      t = m_asg[fn-21];   // la famille suit le type posé sur le pad
+      fn == play_fn ? led(i,127,45,0) : fn-21 == type_pad && sel_type < 100 ? led(i,127,127,127)
+      : t < 6 ? led(i,0,55,6) : t < 12 || t == 19 || t == 20 ? led(i,0,14,85) : t >= 14 && t <= 18 ? led(i,0,55,60) : led(i,75,0,28);
     ) : fn >= 51 && fn <= 54 ? (
       p = m_usr + (sel_root*4+fn-51)*6; any = 0; j = 0; loop(6, p[j] > NO ? any = 1; j += 1; );
-      sel_type == 100+fn-51 ? led(i,127,32,2) : any ? led(i,6,30,110) : led(i,2,5,18);
+      sel_type == 100+fn-51 ? led(i,127,127,127) : any ? led(i,70,12,30) : led(i,10,2,5);
     ) : fn >= 41 && fn <= 62 ? (
       on = fn == 41 ? strum_dir != 1 : fn == 42 ? strum_dir != 0 : fn == 43 ? accent&1 : fn == 44 ? accent&2
          : fn == 45 ? hold_mode == 1 : fn == 46 ? hold_mode == 2 : fn == 47 ? strum_dir == 2
          : fn == 55 ? octave < 0 : fn == 56 ? octave > 0 : fn == 61 ? ui_view == 3 : 0;
-      on ? led(i,120,70,0) : (fn == 59 || fn == 60) && ui_view != 3 ? led(i,0,0,0) : led(i,14,14,18);
+      on ? led(i,127,127,127) : (fn == 59 || fn == 60) && ui_view != 3 ? led(i,0,0,0)
+      : fn <= 42 || fn == 47 ? led(i,95,28,0) : fn <= 44 ? led(i,70,0,0) : fn <= 46 ? led(i,35,0,65)
+      : fn >= 55 && fn <= 60 ? led(i,25,50,0) : led(i,14,14,18);
     ) : led(i,0,0,0);
     i += 1;
   );

@@ -10,3 +10,9 @@ Play guitar chords in two moves: hold the root, hit the chord type. FretChord ta
 ## Licence
 
 FretChord is released under the GNU General Public License v3.0, see `LICENSE`. Third-party components keep their own licences.
+
+## Test build: new Akai Fire colours
+
+`downloads/FretChord-VST3-Windows-fire-colours.zip` and `downloads/FretChord-JSFX-fire-colours.zip`: same as version 1.4, with new colours on the pads of the Akai Fire (one per family, sharps darker, white = chosen or on). The published files are unchanged. Not tried on the device.
+
+![Before and after](source/images/fire-colours.png)

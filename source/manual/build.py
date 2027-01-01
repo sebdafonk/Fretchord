@@ -14,7 +14,7 @@ table{border-collapse:collapse;width:100%;font-size:15.5px;line-height:1.34}td{p
 .w td:first-child{white-space:normal;width:34%}
 .head{background:#1c1c1e;color:#e9e6de;margin:-40px -48px 22px;padding:22px 48px;display:flex;align-items:center;gap:18px}.head img{width:58px;border-radius:12px}.head b{font:700 44px/1 C}.head i{font-style:normal;color:#ffab45}.head span{font-size:17px;margin-left:auto;text-align:right;line-height:1.35}
 .sh{position:relative}.n{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;background:#1c4fd8;color:#fff;font:700 15px/22px B;text-align:center;border:2px solid #fff}.t{display:inline-block;width:23px;height:23px;border-radius:50%;background:#1c4fd8;color:#fff;font:700 14px/23px B;text-align:center;margin-right:8px}
-.fire{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;background:#1c1c1e;border-radius:8px;padding:10px}.fire div{height:50px;border-radius:5px;background:#333439;color:#e9e6de;font:700 16px/1.05 C;text-align:center;padding-top:9px}.fire small{display:block;font:400 11.5px/1.3 B;opacity:.8}.fire .r{background:#e9e6de;color:#1c1c1e}.fire .y{background:#4fe0c4;color:#1c1c1e}.fire .o{background:#ffab45;color:#1c1c1e}.fire .e{background:#26272b;color:#8d8f96}
+.fire{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;background:#1c1c1e;border-radius:8px;padding:10px}.fire div{height:50px;border-radius:5px;background:#333439;color:#e9e6de;font:700 16px/1.05 C;text-align:center;padding-top:9px}.fire small{display:block;font:400 11.5px/1.3 B;opacity:.8}.fire .r{background:#c9ad00;color:#1c1c1e}.fire .d{background:#6d5a00;color:#fff}.fire .maj{background:#00af3d;color:#fff}.fire .min{background:#005ed4;color:#fff}.fire .sev{background:#c80080;color:#fff}.fire .sus{background:#00aeb5;color:#fff}.fire .st{background:#e07f00;color:#fff}.fire .ac{background:#c20000;color:#fff}.fire .tn{background:#8f00ba;color:#fff}.fire .us{background:#c25780;color:#fff}.fire .oc{background:#79a800;color:#fff}.fire .o{background:#fff;color:#1c1c1e;border:2px solid #1c1c1e}.fire .e{background:#26272b;color:#8d8f96}
 .cap{display:grid;grid-template-columns:6fr 4fr 6fr;font-weight:600;font-size:14.5px;margin-bottom:5px}.note{background:#f4f1ea;border-radius:6px;padding:9px 14px;margin:10px 0}
 '''
 def T(rows,c=''):return f'<table class="{c}">'+''.join('<tr>'+''.join(f'<td>{x}</td>' for x in r)+'</tr>' for r in rows)+'</table>'
@@ -24,11 +24,11 @@ def fire(L):
     for r in range(4):
         for c in range(16):
             n=54+r*16+c;k='';t=''
-            if r==0:t=L[c] if c<6 else L[c-4] if c>9 else ''
-            elif c<6:t=N[(r-1)*6+c];k='r'
-            elif c>9:t=Y[(r-1)*6+c-10];k='y'
-            else:t=mid.get((r,c),'')
-            if (r==2 and c==11) or(r==3 and c==5):k='o'
+            if r==0:t=L[c] if c<6 else L[c-4] if c>9 else '';k=(['st','st','ac','ac','tn','tn'][c] if c<6 else 'us' if c<14 else 'oc') if t else ''
+            elif c<6:t=N[(r-1)*6+c];k='d' if '\u266f' in t else 'r'
+            elif c>9:t=Y[(r-1)*6+c-10];k='maj' if r==1 else 'min' if r==2 else 'sev' if c<12 else 'sus'
+            else:t=mid.get((r,c),'');k='oc' if t.startswith('Var') else ''
+            if (r==2 and c==11) or(r==3 and c==5) or(r==0 and c==0):k='o'
             o+=f'<div class="{k if t else "e"}">{t or "&nbsp;"}<small>{n}</small></div>'
     return f'<div class="fire">{o}</div>'
 PTS=[(3.2,18),(3.2,53),(19.7,3.4),(70.6,25),(68.7,58.6),(68.7,66.4),(3.4,81.8),(72.6,1.6),(89.2,1.6)]
@@ -44,7 +44,7 @@ def pages(l):
   (t('Vues','Views'),t('Jouer, types, variations, édition','Play, types, variations, edit')),(t('Écran','Screen'),t('Nom, diagramme (R = fondamentale), notes envoyées','Name, diagram (R = root), notes sent')),
   (t('Flèches','Arrows'),t('Même accord, autre position. PLAY CHORD : écouter','Same chord, other position. PLAY CHORD: listen')),('USR 1–4',t('Vos accords, quatre par fondamentale','Your chords, four per root')),
   (t('Réglages','Settings'),t('Strum, attaque, tenue, sortie','Strum, attack, hold, output')),('SKIN',t('Couleur, façade claire ou sombre','Colour, light or dark front')),('MANUAL',t('Ce manuel. Le cœur ouvre la page de dons','This manual. The heart opens the donation page'))])+'</div></div>',
- f'''<h1>{t("Jouer sur l’Akai Fire","Playing on the Akai Fire")}</h1><p>{t("La main gauche choisit la note, la main droite frappe le type. Ici, en orange : A + m7 = Am7. Le petit chiffre est la note MIDI du pad.","The left hand picks the root, the right hand hits the type. Here, in orange: A + m7 = Am7. The small number is the pad’s MIDI note.")}</p>
+ f'''<h1>{t("Jouer sur l’Akai Fire","Playing on the Akai Fire")}</h1><p>{t("La main gauche choisit la note, la main droite frappe le type. Ici, en blanc : A + m7 = Am7. Une couleur par famille, les dièses plus sombres, blanc = choisi ou activé. Le petit chiffre est la note MIDI du pad.","The left hand picks the root, the right hand hits the type. Here, in white: A + m7 = Am7. One colour per family, sharps darker, white = chosen or on. The small number is the pad’s MIDI note.")}</p>
  <div class="cap"><span>{t("Notes","Roots")}</span><span></span><span>Types</span></div>'''+fire([t('Bas','Down'),t('Haut','Up'),'Acc. 1','Acc. 2','Ten.','Stac.','USR 1','USR 2','USR 3','USR 4','Oct −','Oct +'])+
  f'''<div class="g b" style="margin-top:20px"><div><h2>{t("Rangée du haut","Top row")}</h2>'''+T([(t('Bas, Haut','Down, Up'),t('Sens du strum. Les deux ensemble : alterné','Strum direction. Both together: alternate')),('Acc. 1, Acc. 2',t('Plus fort, plus doux. Les deux : Accent 3, le plus doux','Louder, softer. Both: Accent 3, the softest')),('Ten., Stac.',t('Tenuto et Staccato (page suivante)','Tenuto and Staccato (next page)')),('USR 1–4',t('Votre accord pour la fondamentale choisie','Your chord for the selected root'))])+
  f'''<p style="margin-top:9px">{t("Accents, Tenuto et Staccato : <b>appui bref</b>, il reste actif ; <b>appui long</b>, il ne dure que le temps de l’appui. <b>Frappe forte</b> sur un type : Accent 1.","Accents, Tenuto and Staccato: a <b>short press</b> keeps it on; a <b>long press</b> lasts only while held. A <b>hard hit</b> on a type: Accent 1.")}</p></div>
