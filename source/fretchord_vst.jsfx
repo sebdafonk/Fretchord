@@ -1090,6 +1090,57 @@ function skin_palette() local(k a b c d)
   g_click && !inb(776,74,300,370) ? ( g_pop = 0; g_click = 0; g_pdrag = 0; );
 );
 
+// ---------------------------------------------------------------- AKAI FIRE HELP (clic droit) : le Fire et ce que fait chaque commande
+function fh_note(pc) ( pc == 0 ? "C" : pc == 1 ? "C#" : pc == 2 ? "D" : pc == 3 ? "D#" : pc == 4 ? "E" : pc == 5 ? "F" : pc == 6 ? "F#" : pc == 7 ? "G" : pc == 8 ? "G#" : pc == 9 ? "A" : pc == 10 ? "A#" : "B"; );
+function fh_name(fn)
+(
+  fn >= 1 && fn <= 18 ? fh_note(m_padpc[fn-1]) : fn >= 21 && fn <= 38 ? m_tn[m_asg[fn-21]]
+  : fn == 41 ? "DOWN" : fn == 42 ? "UP" : fn == 43 ? "ACC 1" : fn == 44 ? "ACC 2" : fn == 45 ? "TENUTO" : fn == 46 ? "STACC" : fn == 47 ? "ALT"
+  : fn >= 51 && fn <= 54 ? (fn == 51 ? "USR 1" : fn == 52 ? "USR 2" : fn == 53 ? "USR 3" : "USR 4")
+  : fn == 55 ? "OCT -" : fn == 56 ? "OCT +" : fn == 57 ? "VAR -" : fn == 58 ? "VAR +" : fn == 59 ? "FRET -" : fn == 60 ? "FRET +" : fn == 61 ? "EDIT" : fn == 62 ? "PANIC" : "";
+);
+function fh_box(x y w h name does used)
+(
+  gfx_set(0.059,0.063,0.075,1); box(x, y, w, h);
+  used ? gfx_set(1,0.671,0.271,0.75) : gfx_set(0.33,0.34,0.37,1); box(x, y, w, 1.5); box(x, y+h-1.5, w, 1.5); box(x, y, 1.5, h); box(x+w-1.5, y, 1.5, h);
+  used ? color(1) : gfx_set(0.33,0.34,0.37,1); txt(name, x+4, y+6, w-8, 18, 13, 1, 1);
+  used ? color(4) : gfx_set(0.33,0.34,0.37,1); txt(does, x+4, y+28, w-8, h-34, 13, 1, 1);
+);
+function fire_help_view() local(i x y k r g b dark)
+(
+  fire_leds();                                       // les couleurs du moment
+  gfx_set(0.078,0.082,0.094,1); gfx_rect(0,0,gfx_w,gfx_h);
+  color(1); txt("AKAI FIRE: how FretChord uses it", 40, 20, 700, 34, 26, 0, 0);
+  color(4); txt("Click anywhere to close", 940, 24, 300, 24, 14, 1, 1);
+  fh_box( 40, 76, 146, 62, "KNOB 1", "string delay", 1); fh_box(193, 76, 146, 62, "KNOB 2", "velocity", 1);
+  fh_box(346, 76, 146, 62, "KNOB 3", "staccato", 1); fh_box(499, 76, 146, 62, "KNOB 4", "octave", 1);
+  fh_box(652, 76, 146, 62, "SCREEN", "chord and diagram", 1); fh_box(805, 76, 146, 62, "SELECT", "variation", 1);
+  fh_box(958, 76, 136, 62, "GRID  < >", "variation - / +", 1); fh_box(1101, 76, 139, 62, "PATTERN", "fret - / + (Edit)", 1);
+
+  i = 0;
+  loop(64,
+    x = 40 + (i%16)*75 + (i%16 >= 8 ? 8 : 0); y = 158 + floor(i/16)*78;
+    r = m_led[i*3]; g = m_led[i*3+1]; b = m_led[i*3+2]; dark = r+g+b == 0;
+    dark ? gfx_set(0.09,0.095,0.106,1) : gfx_set(pow(r/127,0.4545), pow(g/127,0.4545), pow(b/127,0.4545), 1);
+    box(x, y, 70, 72);
+    dark ? gfx_set(1,1,1,0.45) : pow(r/127,0.4545)*0.3 + pow(g/127,0.4545)*0.59 + pow(b/127,0.4545)*0.11 > 0.6 ? color(0) : gfx_set(1,1,1,1);
+    sprintf(#fh, "%s", fh_name(m_mapn[54+i])); txt(#fh, x+2, y+4, 66, 64, 14, 1, 1);
+    i += 1;
+  );
+  color(3); txt("LEFT: strum, accent and hold keys; root notes", 40, 474, 600, 22, 14, 1, 1);
+  txt("RIGHT: your chords USR 1-4, octave; chord types", 648, 474, 600, 22, 14, 1, 1);
+
+  fh_box( 40, 512, 150, 62, "STOP", "panic: all notes off", 1); fh_box(197, 512, 150, 62, "PLAY / REC", "not used", 0);
+  fh_box(354, 512, 150, 62, "SHIFT / ALT", "not used", 0); fh_box(511, 512, 170, 62, "STEP NOTE DRUM", "not used", 0);
+  fh_box(688, 512, 178, 62, "PERFORM  PATTERN/SONG", "not used", 0); fh_box(873, 512, 178, 62, "MUTE / SOLO", "not used", 0);
+  fh_box(1058, 512, 182, 62, "MODE  BROWSER", "not used", 0);
+
+  color(1); txt("Hit a chord type hard to accent it. MIDI Learn can move any function to another pad: the drawing follows.", 40, 606, 1200, 26, 15, 1, 0);
+  color(4); txt("Turn it on with CONTROLLER > Akai Fire. Only one program at a time can use the Fire: close FL Studio.", 40, 638, 1200, 26, 15, 1, 0);
+  (mouse_cap&1) && !g_fhold ? ( g_pop = 0; g_lw = 0; );   // relache puis clic : ferme, et le decor est redessine
+  g_fhold = mouse_cap&1;
+);
+
 // ================================================================ dessin
 !g_init ? (
   g_init = 1; m_fk = 20000; m_n9 = 20100; m_skin = 20200; g_drag = 0; g_down = 0; g_pop = 0; g_lw = 0;
@@ -1325,8 +1376,14 @@ key_(1177,738,75,40,#gs,12,0,1) ? (
   gfx_x = cx_(1177); gfx_y = cy_(780); r_ = gfx_showmenu(#mn); r_ > 0 ? ( out_chan = r_; slider_automate(out_chan); );
 );
 
+// --- un clic droit que rien d'autre n'a pris
+g_rclick && !g_pop ? (
+  g_rclick = 0; gfx_x = mouse_x; gfx_y = mouse_y;
+  gfx_showmenu("AKAI FIRE HELP") == 1 ? ( g_pop = 5; g_pck = 0; g_fhold = 1; );
+);
+
 // --- menu SKIN, par-dessus le reste
-g_pop ? ( g_click = g_pck; g_pop == 1 ? skin_menu() : skin_palette(); g_click = 0; );
+g_pop ? ( g_click = g_pck; g_pop == 1 ? skin_menu() : g_pop == 2 ? skin_palette() : fire_help_view(); g_click = 0; );
 );
 
 ui_dirty ? ( ui_dirty = 0; sliderchange(-1); );      // point d'annulation : le projet est marque modifie

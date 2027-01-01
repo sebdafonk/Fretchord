@@ -48,7 +48,7 @@ g_lclick = 0;
 g_learn && g_click && !(g_my < 80 && (g_mx < 943 || g_mx > 1095)) ? ( g_lclick = 1; g_click = 0; );""")
 # --- manuel
 i=s.index('//<VISIONNEUSE'); s=s[:i]+s[s.index('//>\n',i)+4:]      # le VST ouvre le vrai PDF : voir View::menu
-r(" : g_pop == 2 ? skin_palette() : g_pop == 3 ? man_view() : donate_view();"," : skin_palette();")
+r(" : g_pop == 2 ? skin_palette() : g_pop == 3 ? man_view() : g_pop == 4 ? donate_view() : fire_help_view();"," : g_pop == 2 ? skin_palette() : fire_help_view();")
 i=s.index('  r_ > 0 ? ( g_man'); s=s[:i]+'''  r_ > 0 ? ( gfx_showmenu(r_ == 2 ? "@fr" : "@en") == 1 ? gfx_showmenu("#The PDF could not be opened: see FretChord.vst3/Contents/Resources"); );\n'''+s[s.index('\n',i)+1:]
 r('g_pop == 4, 1) ? ( g_pop = 4; g_pck = 0; );                      //@DONATE@','0, 1) ? ( gfx_showmenu("@ko") == 1 ? gfx_showmenu("#ko-fi.com/dafonk"); );')
 # --- en-tete
