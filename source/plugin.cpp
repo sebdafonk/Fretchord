@@ -206,8 +206,9 @@ public:
                 }
                 ev.push_back(e);
             }
-        uint32_t m; bool direct = ysfx_slider_get_value(fx, kDirect) > 0.5 && ysfx_slider_get_value(fx, kCtlMode) < 0.5;
-        fire.want(direct);
+        uint32_t m; const double mode = ysfx_slider_get_value(fx, kCtlMode); const bool novation = mode > 2.5;   // SL MK3 : toujours en direct
+        const bool direct = novation || (ysfx_slider_get_value(fx, kDirect) > 0.5 && mode < 0.5);
+        fire.want(direct, novation);
         while (fire.in.pop(m)) if (direct) { Ev e; e.ofs = 0; e.set(m & 255, (m >> 8) & 127, (m >> 16) & 127); int h = e.d[0] >> 4; if (h == 8 || h == 9 || h == 11) ev.push_back(e); }
         std::stable_sort(ev.begin(), ev.end(), [](const Ev& a, const Ev& b) { return a.ofs < b.ofs; });
         if (panicNext.exchange(false)) { uint8_t p[3] = {0xB0, 123, 0}; send(0, p, 3); }
@@ -249,7 +250,8 @@ public:
     void uiIdle() {                                                  // moteur audio a l'arret : l'interface reste vivante
         if (nowMs() - lastProcess < 400) return;
         std::lock_guard<std::mutex> g(mx);
-        fire.want(ysfx_slider_get_value(fx, kDirect) > 0.5 && ysfx_slider_get_value(fx, kCtlMode) < 0.5);
+        const double mode = ysfx_slider_get_value(fx, kCtlMode); const bool novation = mode > 2.5;
+        fire.want(novation || (ysfx_slider_get_value(fx, kDirect) > 0.5 && mode < 0.5), novation);
         uint32_t m; while (fire.in.pop(m)) { uint8_t d[3] = {(uint8_t)m, (uint8_t)(m >> 8), (uint8_t)(m >> 16)}; int h = d[0] >> 4; if (h == 8 || h == 9 || h == 11) send(0, d, 3); }
         ysfx_time_info_t ti{}; ti.tempo = 120; ti.playback_state = ysfx_playback_paused; ti.time_signature[0] = ti.time_signature[1] = 4;
         cycle(ti, ysfx_get_block_size(fx), nullptr);
@@ -376,17 +378,22 @@ private:
     }
     static int32_t menu(void* u, const char* spec, int32_t x, int32_t y) {
         if (spec[0] == '@') return openExternal(spec[1]);
-        View* v = (View*)u; HMENU m = CreatePopupMenu(); std::string s(spec), it; int id = 0; size_t a = 0;
+        View* v = (View*)u; HMENU root = CreatePopupMenu(), m = root; std::vector<HMENU> up; std::string s(spec), it; int id = 0; size_t a = 0;
         for (;;) {
             size_t e = s.find('|', a); it = s.substr(a, e == s.npos ? s.npos : e - a);
             if (it.empty()) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-            else { UINT f = MF_STRING; size_t k = 0; for (; k < it.size() && (it[k] == '#' || it[k] == '!'); ++k) f |= it[k] == '#' ? MF_GRAYED : MF_CHECKED; std::wstring w; for (wchar_t c : wide(it.substr(k))) { w += c; if (c == L'&') w += c; } AppendMenuW(m, f, (UINT_PTR)++id, w.c_str()); }
+            else { UINT f = MF_STRING; size_t k = 0; bool open = false, close = false;   // ">" ouvre un sous-menu, "<" le ferme, comme dans REAPER
+                   for (; k < it.size() && (it[k] == '#' || it[k] == '!' || it[k] == '>' || it[k] == '<'); ++k) { if (it[k] == '#') f |= MF_GRAYED; else if (it[k] == '!') f |= MF_CHECKED; else (it[k] == '>' ? open : close) = true; }
+                   std::wstring w; for (wchar_t c : wide(it.substr(k))) { w += c; if (c == L'&') w += c; }
+                   if (open) { HMENU sub = CreatePopupMenu(); AppendMenuW(m, f | MF_POPUP, (UINT_PTR)sub, w.c_str()); up.push_back(m); m = sub; }
+                   else AppendMenuW(m, f, (UINT_PTR)++id, w.c_str());
+                   if (close && !up.empty()) { m = up.back(); up.pop_back(); } }
             if (e == s.npos) break; a = e + 1;
         }
         POINT pt{x, y}; ClientToScreen(v->hw, &pt);
         v->p->uiBusy = false;
-        int r = (int)TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN, pt.x, pt.y, 0, v->hw, nullptr);
-        DestroyMenu(m); v->p->uiBusy = true; v->btn = 0; return r;
+        int r = (int)TrackPopupMenu(root, TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN, pt.x, pt.y, 0, v->hw, nullptr);
+        DestroyMenu(root); v->p->uiBusy = true; v->btn = 0; return r;
     }
     void mouse(LPARAM l) { mx = GET_X_LPARAM(l); my = GET_Y_LPARAM(l); }
     void press(uint32_t b, bool on, LPARAM l) {

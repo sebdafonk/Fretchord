@@ -46,6 +46,11 @@ r("  f = floor(p*60+0.5); gfx_a = 1;",'  g_learn ? ( a = has_cc(id); a >= 0 ? sp
 r("g_pck = g_click; g_pop ? ( g_click = 0; g_rclick = 0; );      // un menu ouvert capte les clics","""g_pck = g_click; g_pop ? ( g_click = 0; g_rclick = 0; );      // un menu ouvert capte les clics
 g_lclick = 0;
 g_learn && g_click && !(g_my < 80 && (g_mx < 943 || g_mx > 1095)) ? ( g_lclick = 1; g_click = 0; );""")
+# --- SL MK3 : le VST3 ouvre lui-meme le port InControl
+r('color(4); txt("Turn it on with CONTROLLER > SL MK3 or right-click > MAPPING. Press InControl on the SL. In Reaper: input from both SL ports,", 40, 604, 1200, 24, 14, 1, 0);',
+  'color(4); txt("Turn it on with CONTROLLER > SL MK3 or right-click > MAPPING, then press InControl on the SL. The plugin opens the InControl port itself:", 40, 604, 1200, 24, 14, 1, 0);')
+r('txt("and the feedback MIDI bus of the plugin sent to the InControl output of the SL. Not yet tried on a real SL MK3.", 40, 628, 1200, 24, 14, 1, 0);',
+  'txt("leave that port disabled in your host. The keys of the SL reach the plugin through the host, as any keyboard. Not yet tried on a real SL MK3.", 40, 628, 1200, 24, 14, 1, 0);')
 # --- manuel
 i=s.index('//<VISIONNEUSE'); s=s[:i]+s[s.index('//>\n',i)+4:]      # le VST ouvre le vrai PDF : voir View::menu
 r(" : g_pop == 2 ? skin_palette() : g_pop == 3 ? man_view() : g_pop == 4 ? donate_view() : fire_help_view();"," : g_pop == 2 ? skin_palette() : fire_help_view();")
@@ -53,12 +58,12 @@ i=s.index('  r_ > 0 ? ( g_man'); s=s[:i]+'''  r_ > 0 ? ( gfx_showmenu(r_ == 2 ? 
 r('g_pop == 4, 1) ? ( g_pop = 4; g_pck = 0; );                      //@DONATE@','0, 1) ? ( gfx_showmenu("@ko") == 1 ? gfx_showmenu("#ko-fi.com/dafonk"); );')
 # --- en-tete
 r("key_(254+i_*103, 24, 95, 44,","key_(254+i_*95, 24, 88, 44,")
-r('key_(676, 24, 170, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : "CONTROLLER: 8x8 PADS", 12.5,','key_(640, 24, 148, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : "CONTROLLER: 8x8 PADS", 12,')
+r('key_(676, 24, 170, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : ctl_mode==3 ? "CONTROLLER: SL MK3" : "CONTROLLER: 8x8 PADS", 12.5,','key_(640, 24, 148, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : ctl_mode==3 ? "CONTROLLER: SL MK3" : "CONTROLLER: 8x8 PADS", 12,')
 r("Restore default MIDI assignments\",","Restore default MIDI assignments||%sConnect to Fire directly|#%s\",")
 r('fire_bri>=80 ? "!" : "");','''fire_bri>=80 ? "!" : "", fire_direct ? "!" : "",
     !fire_direct ? "Off: the Fire goes through your host" : vst_in && vst_out ? "Fire connected" : vst_in || vst_out ? "Fire partly connected: port in use elsewhere" : "Fire not found, or in use by another program");''')
 r("gfx_x = cx_(676);","gfx_x = cx_(640);")
-r("  r_ == 8 ? push(77,1); r_ == 9 ? push(76,1);\n","  r_ == 8 ? push(77,1); r_ == 9 ? push(76,1);\n  r_ == 10 ? ( fire_direct = !fire_direct; slider_automate(fire_direct); );\n")
+r("  r_ == 9 ? push(77,1); r_ == 10 ? push(76,1);\n","  r_ == 9 ? push(77,1); r_ == 10 ? push(76,1);\n  r_ == 11 ? ( fire_direct = !fire_direct; slider_automate(fire_direct); );\n")
 r('key_(854, 24, 66, 44, "SKIN"','key_(794, 24, 84, 44, "MIDI LEARN", 12, g_learn, 1) ? ( g_learn = !g_learn; push(2000,1); );\nkey_(884, 24, 56, 44, "SKIN"')
 r('key_(928, 24, 72, 44, "PANIC"','menu_note(946, 24, 66, 44, 62);\nkey_(946, 24, 66, 44, "PANIC"')
 # --- manche

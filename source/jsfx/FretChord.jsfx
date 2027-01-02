@@ -1,4 +1,4 @@
-desc:FretChord - MIDI guitar chords (Akai Fire, keyboard, 8x8 pads)
+desc:FretChord - MIDI guitar chords (Akai Fire, SL MK3, keyboard, 8x8 pads)
 version: 1.4
 // FretChord : joue des accords de guitare a partir de deux gestes, la fondamentale puis le type.
 // A placer AVANT l'instrument, sur la meme piste. Mode d'emploi : FretChord-LISEZMOI.md
@@ -18,11 +18,11 @@ slider6:dur_pct=50<5,200,1>-Hold: staccato length (% of a quarter note)
 slider7:out_mode=0<0,1,1{1 channel,1 per string}>-Output: channels
 slider8:octave=0<-1,1,1>-Output: octave
 slider9:out_chan=1<1,16,1>-Output: channel (or first channel)
-slider10:ctl_mode=0<0,2,1{Akai Fire,MIDI keyboard,8x8 pads}>-Controller
-slider11:fire_on=1<0,1,1{No,Yes}>-Fire: pad colors and screen
+slider10:ctl_mode=0<0,3,1{Akai Fire,MIDI keyboard,8x8 pads,SL MK3}>-Controller
+slider11:fire_on=1<0,1,1{No,Yes}>-Controller: colors and screen
 slider12:fire_thr=80<1,127,1>-Fire: hard hit threshold
-slider13:fire_bus=2<2,16,1>-Fire: feedback MIDI bus
-slider14:fire_bri=60<10,100,1>-Fire: brightness (%)
+slider13:fire_bus=2<2,16,1>-Controller: feedback MIDI bus
+slider14:fire_bri=60<10,100,1>-Controller: brightness (%)
 slider15:skin_rgb=16755525<0,16777215,1>-Skin: colour (RGB)
 slider16:skin_light=0<0,1,1{Dark,Light}>-Skin: aluminium
 
@@ -308,6 +308,16 @@ function map_load(mode) local(j r)
     m_mapn[32]=59; m_mapn[31]=60;                    // PATTERN bas / haut
     m_mapn[52]=62;                                   // STOP
     m_mapc[16]=17; m_mapc[17]=18; m_mapc[18]=19; m_mapc[19]=20; m_mapc[118]=21;  // +16 = relatif
+  ) : mode == 3 ? (                                  // SL MK3 : ses touches comme un clavier, InControl en plus
+    j = 0; loop(18, m_mapn[36+j] = 21+j; j += 1; );
+    j = 17; loop(18, m_mapn[24+m_padpc[j]%12] = 1+j; j -= 1; );
+    j = 0; loop(8, m_mapn[96+j] = 21+j; m_mapn[112+j] = 29+j; j += 1; );
+    j = 0; loop(6, m_mapn[54+j] = 1+j; m_mapn[62+j] = 7+j; m_mapn[70+j] = 13+j; j += 1; );
+    m_mapn[60]=51; m_mapn[61]=52; m_mapn[68]=53; m_mapn[69]=54; m_mapn[76]=41; m_mapn[77]=42;
+    m_mapn[78]=56; m_mapn[79]=55; m_mapn[80]=37; m_mapn[81]=38; m_mapn[82]=60; m_mapn[83]=59;
+    m_mapn[84]=43; m_mapn[85]=44; m_mapn[86]=45; m_mapn[87]=46; m_mapn[90]=61; m_mapn[91]=57;
+    m_mapn[92]=58; m_mapn[93]=62; m_mapn[94]=47;
+    m_mapc[21]=17; m_mapc[22]=18; m_mapc[23]=19; m_mapc[24]=20; m_mapc[25]=21;
   ) : mode == 1 ? (                                  // clavier : C1-B1 puis C2-F3
     j = 0; loop(18, m_mapn[36+j] = 21+j; j += 1; );
     j = 17; loop(18, m_mapn[24+m_padpc[j]%12] = 1+j; j -= 1; );
@@ -570,30 +580,43 @@ function a_unpress(fn t) local(j best)
 // ================================================================ Akai Fire
 function led(i r g b) ( i *= 3; m_led[i] = r; m_led[i+1] = g; m_led[i+2] = b; );
 
-function fire_leds() local(i fn p on j any t pc)
+function fc_set(r g b) ( fc_r = r; fc_g = g; fc_b = b; );
+function fc_colour(fn) local(p on j any t pc)
 (
-  // Une couleur par famille ; dièses plus sombres ; blanc = choisi ou activé.
-  i = 0;
-  loop(64,
-    fn = m_mapn[54+i];
     fn >= 1 && fn <= 18 ? (
       pc = m_padpc[fn-1];
-      fn-1 == root_pad ? led(i,127,127,127) : pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10 ? led(i,20,13,0) : led(i,75,55,0);
+      fn-1 == root_pad ? fc_set(127,127,127) : pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10 ? fc_set(20,13,0) : fc_set(75,55,0);
     ) : fn >= 21 && fn <= 38 ? (
       t = m_asg[fn-21];   // la famille suit le type posé sur le pad
-      fn == play_fn ? led(i,127,45,0) : fn-21 == type_pad && sel_type < 100 ? led(i,127,127,127)
-      : t < 6 ? led(i,0,55,6) : t < 12 || t == 19 || t == 20 ? led(i,0,14,85) : t >= 14 && t <= 18 ? led(i,0,55,60) : led(i,75,0,28);
+      fn == play_fn ? fc_set(127,45,0) : fn-21 == type_pad && sel_type < 100 ? fc_set(127,127,127)
+      : t < 6 ? fc_set(0,55,6) : t < 12 || t == 19 || t == 20 ? fc_set(0,14,85) : t >= 14 && t <= 18 ? fc_set(0,55,60) : fc_set(75,0,28);
     ) : fn >= 51 && fn <= 54 ? (
       p = m_usr + (sel_root*4+fn-51)*6; any = 0; j = 0; loop(6, p[j] > NO ? any = 1; j += 1; );
-      sel_type == 100+fn-51 ? led(i,127,127,127) : any ? led(i,70,12,30) : led(i,10,2,5);
+      sel_type == 100+fn-51 ? fc_set(127,127,127) : any ? fc_set(70,12,30) : fc_set(10,2,5);
     ) : fn >= 41 && fn <= 62 ? (
       on = fn == 41 ? strum_dir != 1 : fn == 42 ? strum_dir != 0 : fn == 43 ? accent&1 : fn == 44 ? accent&2
          : fn == 45 ? hold_mode == 1 : fn == 46 ? hold_mode == 2 : fn == 47 ? strum_dir == 2
          : fn == 55 ? octave < 0 : fn == 56 ? octave > 0 : fn == 61 ? ui_view == 3 : 0;
-      on ? led(i,127,127,127) : (fn == 59 || fn == 60) && ui_view != 3 ? led(i,0,0,0)
-      : fn <= 42 || fn == 47 ? led(i,95,28,0) : fn <= 44 ? led(i,70,0,0) : fn <= 46 ? led(i,35,0,65)
-      : fn >= 55 && fn <= 60 ? led(i,25,50,0) : led(i,14,14,18);
-    ) : led(i,0,0,0);
+      on ? fc_set(127,127,127) : (fn == 59 || fn == 60) && ui_view != 3 ? fc_set(0,0,0)
+      : fn <= 42 || fn == 47 ? fc_set(95,28,0) : fn <= 44 ? fc_set(70,0,0) : fn <= 46 ? fc_set(35,0,65)
+      : fn >= 55 && fn <= 60 ? fc_set(25,50,0) : fc_set(14,14,18);
+    ) : fc_set(0,0,0);
+);
+// le nom d'une fonction, tel qu'il est écrit sur l'aide et les écrans
+function sl_name(dst fn)
+(
+  fn >= 1 && fn <= 18 ? strcpy(dst, m_nn[m_padpc[fn-1]%12]) : fn >= 21 && fn <= 38 ? strcpy(dst, m_tn[m_asg[fn-21]])
+  : fn >= 51 && fn <= 54 ? sprintf(dst, "USR %d", fn-50)
+  : strcpy(dst, fn == 41 ? "DOWN" : fn == 42 ? "UP" : fn == 43 ? "ACC 1" : fn == 44 ? "ACC 2" : fn == 45 ? "TENUTO" : fn == 46 ? "STACC" : fn == 47 ? "ALT"
+    : fn == 55 ? "OCT -" : fn == 56 ? "OCT +" : fn == 57 ? "VAR -" : fn == 58 ? "VAR +" : fn == 59 ? "FRET -" : fn == 60 ? "FRET +" : fn == 61 ? "EDIT" : fn == 62 ? "PANIC" : "");
+);
+
+function fire_leds() local(i)
+(
+  // Une couleur par famille ; dièses plus sombres ; blanc = choisi ou activé.
+  i = 0;
+  loop(64,
+    fc_colour(m_mapn[54+i]); led(i, fc_r, fc_g, fc_b);
     i += 1;
   );
 );
@@ -727,8 +750,157 @@ function fire_update() local(now j full)
   );
 );
 
+// ================================================================ Novation SL MK3 (port InControl, canal 16)
+// Numéros relevés dans deux pilotes publics (github.com/WidnerM/GP-SL-MK3 et le script SL_MkIII d'Ableton Live).
+// Pads : les 16 premiers types. Trois rangées de 8 boutons : les 18 fondamentales et USR 1-4, bas, haut. Les potards 1 à 5
+// règlent comme ceux du Fire. Les boutons arrivent en CC : ils prennent ici un numéro de note libre (54 à 95).
+m_slled = 30000; m_slledp = 30200; m_slpal = 30400; m_slpalp = 30600; m_slsx = 30800; m_slh = 31200;
+function sl_virtual(cc)
+(
+  cc >= 59 && cc <= 74 ? cc-5 : cc >= 51 && cc <= 58 ? cc+19 : cc >= 81 && cc <= 93 ? cc-3
+  : cc == 102 || cc == 103 ? cc-11 : cc == 114 ? 93 : cc == 115 ? 94 : cc == 117 ? 95 : 0;
+);
+function sl_rgb(i r g b) ( i *= 3; m_slled[i] = r; m_slled[i+1] = g; m_slled[i+2] = b; );
+// la couleur de palette la plus proche, pour les boutons sans RVB
+function sl_pal(r g b) local(mx mn dim d best col)
+(
+  mx = max(r, max(g, b)); mn = min(r, min(g, b));
+  mx <= 0 ? 0 : (
+    dim = mx < 50;
+    mn > mx*0.6 ? (dim ? 1 : 3) : (
+      r = (r-mn)/(mx-mn); g = (g-mn)/(mx-mn); b = (b-mn)/(mx-mn);
+      best = 99; col = 0;
+      d = (r-1)^2 + g^2 + b^2;          d < best ? ( best = d; col = dim ? 7 : 5; );
+      d = (r-1)^2 + (g-0.4)^2 + b^2;    d < best ? ( best = d; col = dim ? 11 : 9; );
+      d = (r-1)^2 + (g-0.8)^2 + b^2;    d < best ? ( best = d; col = dim ? 125 : 97; );
+      d = r^2 + (g-1)^2 + b^2;          d < best ? ( best = d; col = dim ? 27 : 21; );
+      d = r^2 + (g-1)^2 + (b-0.9)^2;    d < best ? ( best = d; col = dim ? 39 : 37; );
+      d = r^2 + (g-0.2)^2 + (b-1)^2;    d < best ? ( best = d; col = dim ? 43 : 41; );
+      d = (r-0.5)^2 + g^2 + (b-1)^2;    d < best ? ( best = d; col = dim ? 51 : 49; );
+      d = (r-1)^2 + g^2 + (b-0.4)^2;    d < best ? ( best = d; col = dim ? 59 : 57; );
+      col;
+    );
+  );
+);
+// la diode (RVB) d'une note, et l'inverse : -1 pour les diodes que rien ne commande
+function sl_note_of(led)
+(
+  led >= 38 && led <= 45 ? 96+led-38 : led >= 46 && led <= 53 ? 112+led-46 : led >= 12 && led <= 27 ? 54+led-12
+  : led == 2 ? 80 : led == 3 ? 81 : led == 0 ? 82 : led == 1 ? 83 : led == 28 ? 84 : led == 29 ? 85 : led == 62 ? 78 : led == 63 ? 79 : led == 35 ? 93 : -1;
+);
+function sl_cc_note(cc) ( cc >= 51 && cc <= 58 ? cc+19 : cc == 89 ? 86 : cc == 90 ? 87 : cc == 93 ? 90 : cc == 102 ? 91 : cc == 103 ? 92 : cc == 115 ? 94 : -1; );
+function sl_rgb_led(led) ( led <= 3 || (led >= 12 && led <= 29) || led == 35 || (led >= 38 && led <= 53) || led == 62 || led == 63; );
+
+function sl_leds() local(i n k)
+(
+  memset(m_slled, 0, 192); memset(m_slpal, 0, 128);
+  i = 0;
+  loop(64,
+    n = sl_note_of(i);
+    n >= 0 ? ( fc_colour(m_mapn[n]); sl_rgb(i, fc_r, fc_g, fc_b); );
+    i += 1;
+  );
+  i = 51;
+  loop(65,
+    n = sl_cc_note(i);
+    n >= 0 ? ( fc_colour(m_mapn[n]); m_slpal[i] = sl_pal(fc_r, fc_g, fc_b); );
+    i += 1;
+  );
+);
+
+function sl_head(cmd)
+( m_slsx[0]=$xF0; m_slsx[1]=0; m_slsx[2]=$x20; m_slsx[3]=$x29; m_slsx[4]=2; m_slsx[5]=$x0A; m_slsx[6]=1; m_slsx[7]=cmd; sl_n = 8; );
+function sl_byte(v) ( m_slsx[sl_n] = v; sl_n += 1; );
+function sl_send() ( sl_byte($xF7); midi_bus = fire_bus-1; midisend_buf(samplesblock-1, m_slsx, sl_n); );
+
+function sl_send_leds(full off) local(i p k r g b)
+(
+  off ? ( memset(m_slled, 0, 192); memset(m_slpal, 0, 128); );
+  k = off ? 0 : fire_bri*0.01;
+  i = 0;
+  loop(64,
+    p = i*3;
+    sl_rgb_led(i) && (full || m_slled[p] != m_slledp[p] || m_slled[p+1] != m_slledp[p+1] || m_slled[p+2] != m_slledp[p+2]) ? (
+      sl_head(3); sl_byte(i); sl_byte(1); sl_byte(floor(m_slled[p]*k)); sl_byte(floor(m_slled[p+1]*k)); sl_byte(floor(m_slled[p+2]*k)); sl_send();
+      m_slledp[p] = m_slled[p]; m_slledp[p+1] = m_slled[p+1]; m_slledp[p+2] = m_slled[p+2];
+    );
+    i += 1;
+  );
+  i = 51;
+  loop(65,
+    sl_cc_note(i) >= 0 && (full || m_slpal[i] != m_slpalp[i]) ? ( midi_bus = fire_bus-1; midisend(samplesblock-1, $xBF, i, m_slpal[i]); m_slpalp[i] = m_slpal[i]; );
+    i += 1;
+  );
+);
+
+// un texte d'une colonne d'écran : colonne, type 1, objet, 9 caractères au plus, 0
+function sl_text(col obj str) local(k n c)
+(
+  sl_byte(col); sl_byte(1); sl_byte(obj);
+  k = 0; n = min(9, strlen(str));
+  loop(n, c = str_getchar(str, k, 'cu'); sl_byte(c >= 32 && c < 127 ? c : 63); sl_hash = (sl_hash*31 + c + 7) % 16777213; k += 1; );
+  sl_byte(0); sl_hash = (sl_hash*31 + obj + 1) % 16777213;
+);
+function sl_color(col obj r g b) ( sl_byte(col); sl_byte(4); sl_byte(obj); sl_byte(r); sl_byte(g); sl_byte(b); sl_hash = (sl_hash*31 + r*3 + g*5 + b*7 + 1) % 16777213; );
+function sl_value(col v) ( sl_byte(col); sl_byte(3); sl_byte(0); sl_byte(max(0, min(127, floor(v)))); sl_hash = (sl_hash*31 + v + 3) % 16777213; );
+// une colonne par message, envoyée seulement si elle a changé
+function sl_column(col full) ( full || sl_hash != m_slh[col] ? ( m_slh[col] = sl_hash; sl_send(); ); );
+
+function sl_screens(full) local(i sl_p ar ag ab j n)
+(
+  ar = floor(skin_rgb/65536)*0.5; ag = (floor(skin_rgb/256)%256)*0.5; ab = (skin_rgb%256)*0.5;
+  ar = floor(ar); ag = floor(ag); ab = floor(ab);
+  i = 0;
+  loop(8,
+    sl_head(2); sl_hash = 7;
+    i == 0 ? ( strcpy(#sl, "Strum"); sprintf(#slv, "%d ms", strum_ms); sl_p = strum_ms*1.27; )
+    : i == 1 ? ( strcpy(#sl, "Velocity"); sprintf(#slv, "%d", vel_base); sl_p = vel_base; )
+    : i == 2 ? ( strcpy(#sl, "Staccato"); sprintf(#slv, "%d %%", dur_pct); sl_p = (dur_pct-5)*127/195; )
+    : i == 3 ? ( strcpy(#sl, "Octave"); sprintf(#slv, "%+d", octave); sl_p = (octave+1)*63.5; )
+    : i == 4 ? ( strcpy(#sl, "Variation");
+        sel_type < 100 ? ( n = m_vn[sel_root*24+sel_type]; sprintf(#slv, "%d/%d", m_var[sel_root*24+sel_type]+1, n); sl_p = n > 1 ? m_var[sel_root*24+sel_type]*127/(n-1) : 0; ) : ( strcpy(#slv, "-"); sl_p = 0; ); )
+    : i == 5 ? ( strcpy(#sl, "Hold"); strcpy(#slv, hold_mode == 0 ? "Normal" : hold_mode == 1 ? "Tenuto" : "Staccato"); sl_p = hold_mode*63.5; )
+    : i == 6 ? ( strcpy(#sl, "Accent"); sprintf(#slv, "%d", accent); sl_p = accent*42; )
+    : ( strcpy(#sl, "Direction"); strcpy(#slv, strum_dir == 0 ? "Down" : strum_dir == 1 ? "Up" : "Alternate"); sl_p = strum_dir*63.5; );
+    sl_text(i, 0, #sl); sl_text(i, 1, #slv);
+    // sous l'écran : le bouton de la même colonne
+    fc_colour(m_mapn[70+i]); sl_name(#sl, m_mapn[70+i]); sl_text(i, 3, #sl);
+    sl_color(i, 0, ar, ag, ab); sl_color(i, 1, ar, ag, ab); sl_color(i, 2, fc_r, fc_g, fc_b);
+    sl_value(i, sl_p);
+    sl_column(i, full);
+    i += 1;
+  );
+  sl_head(2); sl_hash = 7;
+  a_name(#sl); sl_text(8, 0, #sl);
+  a_case(m_dsp, #slv); ui_view == 3 ? sprintf(#slv, "Edit USR%d", usr_slot+1); sl_text(8, 1, #slv);
+  strcpy(#slv, ""); j = 0;
+  loop(6, m_dsp[j] > NO ? ( n = m_open[j]+m_dsp[j]+12*octave; strcat(#slv, m_nn[n%12]); ); j += 1; );
+  sl_text(8, 2, #slv);
+  sel_type < 100 ? sprintf(#slv, "Var %d/%d", m_var[sel_root*24+sel_type]+1, m_vn[sel_root*24+sel_type]) : strcpy(#slv, "USR");
+  sl_text(8, 3, #slv);
+  sl_color(8, 0, ar, ag, ab); sl_color(8, 2, ar, ag, ab);
+  sl_column(8, full);
+);
+
+function sl_update() local(now full)
+(
+  now = time_precise();
+  fire_on && ctl_mode == 3 ? (
+    now - sl_t > 0.04 ? (
+      sl_t = now;
+      full = fire_full || !sl_was || now - sl_tf > 5 || fire_bri != sl_brip;
+      full ? ( sl_tf = now; sl_brip = fire_bri; fire_full = 0; sl_head(1); sl_byte(1); sl_send(); );
+      sl_leds(); sl_send_leds(full, 0);
+      full || now - sl_ts > 0.09 ? ( sl_ts = now; sl_screens(full); );
+      sl_was = 1;
+    );
+  ) : sl_was ? (
+    sl_send_leds(1, 1); sl_head(1); sl_byte(0); sl_send(); sl_was = 0;
+  );
+);
+
 @slider
-ctl_mode = max(0, min(2, ctl_mode));
+ctl_mode = max(0, min(3, ctl_mode));
 
 @block
 ctl_mode != map_mode ? ( map_load(ctl_mode); fire_full = 1; );
@@ -752,14 +924,19 @@ while ((rx_len = midirecv_buf(rx_ofs, m_rx, 64)) > 0) (
   a_flush(rx_t);
   rx_st = m_rx[0] & $xF0; rx_pass = 1;
   rx_bus == 0 && rx_len <= 3 ? (
-    rx_st == $x90 && m_rx[2] > 0 ? (
+    sl_in = ctl_mode == 3 && (m_rx[0]&15) == 15;        // port InControl du SL
+    sl_in && rx_st == $xB0 && (sl_v = sl_virtual(m_rx[1])) > 0 ? (   // un bouton : comme une note
+      rx_st = m_rx[2] > 0 ? $x90 : $x80; m_rx[1] = sl_v; m_rx[2] = m_rx[2] > 0 ? 1 : 0;
+    );
+    sl_skip = ctl_mode == 3 && !sl_in && (rx_st == $x90 || rx_st == $x80) && m_rx[1] >= 54;   // touches hautes du clavier : libres
+    sl_skip ? 0 : rx_st == $x90 && m_rx[2] > 0 ? (
       led_in = 1;
       learn_fn > 0 ? (
         rx_i = 0; loop(128, m_mapn[rx_i] == learn_fn ? m_mapn[rx_i] = 0; rx_i += 1; );
         m_mapn[m_rx[1]] = learn_fn; learn_fn = 0; ui_dirty = 1; rx_pass = 0;
       ) : m_mapn[m_rx[1]] > 0 ? (
         rx_pass = 0;
-        ctl_mode == 0 ? a_press(m_mapn[m_rx[1]], rx_t, a_vel(1, m_rx[2] >= fire_thr))
+        ctl_mode == 0 || sl_in ? a_press(m_mapn[m_rx[1]], rx_t, a_vel(1, m_rx[2] >= fire_thr))
                       : a_press(m_mapn[m_rx[1]], rx_t, a_vel(m_rx[2]/100, 0));
       );
     ) : rx_st == $x80 || rx_st == $x90 ? (
@@ -781,6 +958,7 @@ while ((rx_len = midirecv_buf(rx_ofs, m_rx, 64)) > 0) (
         ) : a_param_abs(rx_p, m_rx[2]);
       );
     );
+    sl_in ? rx_pass = 0;                              // rien du port InControl ne va à l'instrument
   );
   rx_pass ? ( midi_bus = rx_bus; midisend_buf(rx_ofs, m_rx, rx_len); );
 );
@@ -789,6 +967,7 @@ t_abs += samplesblock;
 
 ui_view == 3 ? memcpy(m_dsp, m_edf, 6) : a_frets(m_dsp);
 fire_update();
+sl_update();
 midi_bus = 0;
 
 @serialize
@@ -1138,8 +1317,72 @@ function fire_help_view() local(i x y k r g b dark)
   fh_box(1058, 512, 182, 62, "MODE  BROWSER", "not used", 0);
 
   color(1); txt("Hit a chord type hard to accent it. MIDI Learn can move any function to another pad: the drawing follows.", 40, 606, 1200, 26, 15, 1, 0);
-  color(4); txt("Turn it on with CONTROLLER > Akai Fire. Only one program at a time can use the Fire: close FL Studio.", 40, 638, 1200, 26, 15, 1, 0);
+  color(4); txt("Turn it on with right-click > MAPPING > AKAI Fire. Only one program at a time can use the Fire: close FL Studio.", 40, 638, 1200, 26, 15, 1, 0);
   (mouse_cap&1) && !g_fhold ? ( g_pop = 0; g_lw = 0; );   // relache puis clic : ferme, et le decor est redessine
+  g_fhold = mouse_cap&1;
+);
+
+// ---------------------------------------------------------------- SL MK3 HELP (clic droit > MAPPING) : le SL et ce que fait chaque commande
+function sl_led_col(led) local(p r g b)
+(
+  p = led*3; r = m_slled[p]; g = m_slled[p+1]; b = m_slled[p+2];
+  r+g+b == 0 ? gfx_set(0.09,0.095,0.106,1) : gfx_set(pow(r/127,0.4545), pow(g/127,0.4545), pow(b/127,0.4545), 1);
+  r+g+b == 0 ? 0 : pow(r/127,0.4545)*0.3 + pow(g/127,0.4545)*0.59 + pow(b/127,0.4545)*0.11;
+);
+// une commande qui a sa couleur : son nom dedans
+function sl_key(x y w h note) local(lum)
+(
+  fc_colour(m_mapn[note]);
+  fc_r+fc_g+fc_b == 0 ? ( gfx_set(0.09,0.095,0.106,1); lum = 0; ) : (
+    gfx_set(pow(fc_r/127,0.4545), pow(fc_g/127,0.4545), pow(fc_b/127,0.4545), 1);
+    lum = pow(fc_r/127,0.4545)*0.3 + pow(fc_g/127,0.4545)*0.59 + pow(fc_b/127,0.4545)*0.11; );
+  box(x, y, w, h);
+  lum > 0.6 ? color(0) : gfx_set(1,1,1,1);
+  sl_name(#slh, m_mapn[note]); txt(#slh, x+2, y+2, w-4, h-4, 14, 1, 1);
+);
+function sl_help_view() local(i x)
+(
+  gfx_set(0.078,0.082,0.094,1); gfx_rect(0,0,gfx_w,gfx_h);
+  color(1); txt("NOVATION SL MK3: how FretChord uses it", 40, 18, 800, 34, 26, 0, 0);
+  color(4); txt("Click anywhere to close", 940, 22, 300, 24, 14, 1, 1);
+  color(3); txt("KNOBS 1 to 5 (screens above the buttons: values)", 200, 60, 700, 20, 14, 1, 1);
+  i = 0;
+  loop(8,
+    x = 200 + i*88;
+    i < 5 ? ( fh_box(x, 84, 82, 58, i == 0 ? "KNOB 1" : i == 1 ? "KNOB 2" : i == 2 ? "KNOB 3" : i == 3 ? "KNOB 4" : "KNOB 5",
+                     i == 0 ? "strum" : i == 1 ? "velocity" : i == 2 ? "staccato" : i == 3 ? "octave" : "variation", 1); )
+          : fh_box(x, 84, 82, 58, i == 5 ? "SCREEN 6" : i == 6 ? "SCREEN 7" : "SCREEN 8", i == 5 ? "hold mode" : i == 6 ? "accent" : "direction", 1);
+    i += 1;
+  );
+  fh_box(914, 84, 120, 58, "CENTRE", "chord, notes", 1);
+  fh_box(40, 84, 140, 58, "SHIFT", "not used", 0);
+
+  color(3); txt("BUTTONS ABOVE THE PADS: roots on the low E string, DOWN, UP", 200, 152, 700, 20, 14, 1, 1);
+  i = 0; loop(8, sl_key(200 + i*88, 176, 82, 44, 70+i); i += 1; );
+  sl_key(110, 176, 82, 44, 86); sl_key(914, 176, 82, 44, 87);
+  color(4); txt("GRID", 110, 222, 82, 16, 12, 1, 1); txt("OPTIONS", 914, 222, 82, 16, 12, 1, 1);
+
+  color(3); txt("PADS: chord types (hit hard: accent)", 200, 244, 700, 20, 14, 1, 1);
+  i = 0; loop(8, sl_key(200 + i*88, 268, 82, 70, 96+i); sl_key(200 + i*88, 344, 82, 70, 112+i); i += 1; );
+  sl_key(110, 268, 82, 70, 82); sl_key(110, 344, 82, 70, 83);
+  sl_key(914, 268, 82, 70, 80); sl_key(914, 344, 82, 70, 81);
+  color(4); txt("pad arrows", 110, 416, 82, 16, 12, 1, 1); txt("round buttons", 914, 416, 82, 16, 12, 1, 1);
+
+  color(3); txt("TWO ROWS OF 8 BUTTONS: roots on the D string and on the A string, USR 1-4", 200, 438, 700, 20, 14, 1, 1);
+  i = 0; loop(8, sl_key(200 + i*88, 462, 82, 40, 54+i); sl_key(200 + i*88, 508, 82, 40, 62+i); i += 1; );
+  sl_key(110, 462, 82, 40, 84); sl_key(110, 508, 82, 40, 85);
+  color(4); txt("beside them", 110, 550, 82, 16, 12, 1, 1);
+  sl_key(914, 462, 82, 40, 78); sl_key(914, 508, 82, 40, 79);
+  color(4); txt("screen arrows", 914, 550, 82, 16, 12, 1, 1);
+
+  fh_box(1056, 176, 184, 62, "TRACK  < >", "variation - / +", 1); fh_box(1056, 248, 184, 62, "CLEAR", "edit view", 1);
+  fh_box(1056, 320, 184, 62, "PLAY", "alternate strum", 1); fh_box(1056, 392, 184, 62, "STOP", "panic: all notes off", 1);
+  fh_box(1056, 464, 184, 62, "FADERS", "not used", 0);
+
+  color(1); txt("The keys of the SL work as in MIDI keyboard mode: C1 to B1 roots, C2 to F3 chord types. MIDI Learn can move any function.", 40, 576, 1200, 26, 15, 1, 0);
+  color(4); txt("Turn it on with CONTROLLER > SL MK3 or right-click > MAPPING. Press InControl on the SL. In Reaper: input from both SL ports,", 40, 604, 1200, 24, 14, 1, 0);
+  txt("and the feedback MIDI bus of the plugin sent to the InControl output of the SL. Not yet tried on a real SL MK3.", 40, 628, 1200, 24, 14, 1, 0);
+  (mouse_cap&1) && !g_fhold ? ( g_pop = 0; g_lw = 0; );
   g_fhold = mouse_cap&1;
 );
 
@@ -1220,15 +1463,15 @@ loop(4,
   key_(254+i_*103, 24, 95, 44, i_==0 ? "PLAY" : i_==1 ? "TYPES" : i_==2 ? "VARIATIONS" : "EDIT", 13, i_ == ui_view, 1) ? push(80+i_, 1);
   i_ += 1;
 );
-key_(676, 24, 170, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : "CONTROLLER: 8x8 PADS", 12.5, 0, 1) ? (
-  sprintf(#mn, "%sAkai Fire|%sMIDI keyboard|%s8x8 pads||%sFire pad colors and screen|%sLow brightness|%sMedium brightness|%sHigh brightness|Resend display to Fire||Restore default MIDI assignments",
-    ctl_mode==0 ? "!" : "", ctl_mode==1 ? "!" : "", ctl_mode==2 ? "!" : "", fire_on ? "!" : "",
+key_(676, 24, 170, 44, ctl_mode==0 ? "CONTROLLER: AKAI FIRE" : ctl_mode==1 ? "CONTROLLER: KEYBOARD" : ctl_mode==3 ? "CONTROLLER: SL MK3" : "CONTROLLER: 8x8 PADS", 12.5, 0, 1) ? (
+  sprintf(#mn, "%sAkai Fire|%sMIDI keyboard|%s8x8 pads|%sSL MK3||%sController colors and screen|%sLow brightness|%sMedium brightness|%sHigh brightness|Resend display to controller||Restore default MIDI assignments",
+    ctl_mode==0 ? "!" : "", ctl_mode==1 ? "!" : "", ctl_mode==2 ? "!" : "", ctl_mode==3 ? "!" : "", fire_on ? "!" : "",
     fire_bri<45 ? "!" : "", fire_bri>=45 && fire_bri<80 ? "!" : "", fire_bri>=80 ? "!" : "");
   gfx_x = cx_(676); gfx_y = cy_(72); r_ = gfx_showmenu(#mn);
-  r_ >= 1 && r_ <= 3 ? ( ctl_mode = r_-1; slider_automate(ctl_mode); );
-  r_ == 4 ? ( fire_on = !fire_on; slider_automate(fire_on); );
-  r_ >= 5 && r_ <= 7 ? ( fire_bri = r_==5 ? 30 : r_==6 ? 60 : 100; slider_automate(fire_bri); );
-  r_ == 8 ? push(77,1); r_ == 9 ? push(76,1);
+  r_ >= 1 && r_ <= 4 ? ( ctl_mode = r_-1; slider_automate(ctl_mode); );
+  r_ == 5 ? ( fire_on = !fire_on; slider_automate(fire_on); );
+  r_ >= 6 && r_ <= 8 ? ( fire_bri = r_==6 ? 30 : r_==7 ? 60 : 100; slider_automate(fire_bri); );
+  r_ == 9 ? push(77,1); r_ == 10 ? push(76,1);
 );
 key_(854, 24, 66, 44, "SKIN", 13, 0, 1) ? ( g_pop = 1; g_pck = 0; );
 key_(928, 24, 72, 44, "PANIC", 13, 0, 6) ? push(62,1);
@@ -1389,11 +1632,15 @@ key_(1177,738,75,40,#gs,12,0,1) ? (
 // --- un clic droit que rien d'autre n'a pris
 g_rclick && !g_pop ? (
   g_rclick = 0; gfx_x = mouse_x; gfx_y = mouse_y;
-  gfx_showmenu("AKAI FIRE HELP") == 1 ? ( g_pop = 5; g_pck = 0; g_fhold = 1; );
+  sprintf(#mp, ">MAPPING|%sAKAI Fire|AKAI FIRE HELP||%sSL MK3|<SL MK3 HELP", ctl_mode==0 ? "!" : "", ctl_mode==3 ? "!" : "");
+  r_ = gfx_showmenu(#mp);
+  r_ == 1 || r_ == 3 ? ( ctl_mode = r_ == 1 ? 0 : 3; slider_automate(ctl_mode); );
+  r_ == 2 ? ( g_pop = 5; g_pck = 0; g_fhold = 1; );
+  r_ == 4 ? ( g_pop = 6; g_pck = 0; g_fhold = 1; );
 );
 
 // --- menu SKIN, par-dessus le reste
-g_pop ? ( g_click = g_pck; g_pop == 1 ? skin_menu() : g_pop == 2 ? skin_palette() : g_pop == 3 ? man_view() : g_pop == 4 ? donate_view() : fire_help_view(); g_click = 0; );
+g_pop ? ( g_click = g_pck; g_pop == 6 ? ( sl_leds(); sl_help_view(); ) : g_pop == 1 ? skin_menu() : g_pop == 2 ? skin_palette() : g_pop == 3 ? man_view() : g_pop == 4 ? donate_view() : fire_help_view(); g_click = 0; );
 );
 
 ui_dirty ? ( ui_dirty = 0; sliderchange(-1); );      // point d'annulation : le projet est marque modifie
